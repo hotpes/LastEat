@@ -1,5 +1,14 @@
 package com.lasteat.app.ui.customer
 
+import androidx.compose.foundation.gestures.*
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.input.pointer.*
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.*
+import androidx.compose.ui.platform.LocalDensity
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -30,61 +39,93 @@ fun CustomerPreviewApp() {
     var query by rememberSaveable { mutableStateOf("") }
     var category by rememberSaveable { mutableStateOf("전체") }
     var results by rememberSaveable { mutableStateOf(false) }
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    var benefitsOnly by rememberSaveable { mutableStateOf(false) }
-    var openOnly by rememberSaveable { mutableStateOf(false) }
-    var showFilters by remember { mutableStateOf(false) }
-    var selectedId by rememberSaveable { mutableStateOf("ongi") }
-    var savedIds by rememberSaveable { mutableStateOf(listOf("ongi", "gyeol", "sodam", "green")) }
+    var fraction by rememberSaveable { mutableFloatStateOf(.29f) }
+    var target by remember { mutableStateOf<MapTarget?>(null) }
+    var selectedId by rememberSaveable { mutableStateOf("101") }
+    var savedIds by rememberSaveable { mutableStateOf(campusStorePage.content.filter { it.bookmarked }.map { it.id.toString() }) }
     val toggle: (String) -> Unit = { id -> savedIds = if (id in savedIds) savedIds - id else savedIds + id }
     val filtered = PreviewRestaurants.filter { item ->
-        (category == "전체" || category == item.category) && (!benefitsOnly || item.benefit.isNotBlank()) &&
+        item.matchesBenefit(category) &&
             (query.isBlank() || query.trim().split(Regex("\\s+")).all { term ->
-                "${item.name} ${item.description} ${item.category} 연남동".contains(term,ignoreCase = true)
+                "${item.name} ${item.description} ${item.category} ${item.benefit} 숭실대".contains(term,ignoreCase = true)
             })
     }
     BackHandler(detailId != null || results) {
-        if (detailId != null) detailId = null else { results = false; expanded = false; query = "" }
+        if (detailId != null) detailId = null else { results = false; fraction = .29f; query = "" }
     }
     CustomerTheme {
         Column(Modifier.fillMaxSize().background(Color.White).windowInsetsPadding(WindowInsets.systemBars)
             .imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             Column(Modifier.fillMaxSize().widthIn(max = 600.dp)) {
                 if (detailId != null) {
-                    val item = PreviewRestaurants.first { it.id == detailId }
-                    RestaurantDetail(item, item.id in savedIds, { toggle(item.id) }, { detailId = null })
+                    val item = PreviewRestaurants.firstOrNull { it.id == detailId }
+                    if (item == null) LaunchedEffect(detailId) { detailId = null } else RestaurantDetail(item, item.id in savedIds, { toggle(item.id) }, { detailId = null })
                 } else {
                     Box(Modifier.weight(1f)) {
                         if (destination == "saved") SavedPage(savedIds, toggle, { detailId = it })
-                        else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                            if (!results) BrandHeader()
-                            if (results) {
-                                SearchBar(query, { query = it }, { results = true }, true,
-                                    { results = false; expanded = false; query = "" })
-                                Row(Modifier.padding(horizontal = 20.dp,vertical = 8.dp).horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                                    FilterChipUi(category,true,{showFilters = true},ResultsAssets.Check)
-                                    FilterChipUi("영업 중",openOnly,{openOnly = !openOnly})
-                                    FilterChipUi("혜택 있는 곳",benefitsOnly,{benefitsOnly = !benefitsOnly})
-                                    FilterChipUi("필터",false,{showFilters = true},ResultsAssets.SlidersHorizontal)
-                                }
-                                if (!expanded) PreviewMap(true,filtered.map { it.id }.toSet(),selectedId,
-                                    { selectedId = it })
-                            } else {
-                                Box {
-                                    PreviewMap(false, filtered.map { it.id }.toSet(), selectedId,
-                                        { selectedId = it; category = PreviewRestaurants.first { item -> item.id == it }.category; results = true })
-                                    Column(Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) {
-                                        SearchBar(query, { query = it }, { results = true })
-                                        Spacer(Modifier.height(12.dp))
-                                        CuisineFilters(category, { category = it; results = true })
+                        else BoxWithConstraints(Modifier.fillMaxSize()) {
+                            val heightPx = with(LocalDensity.current) { maxHeight.toPx() }.coerceAtLeast(1f)
+                            val gripHeight = 36.dp
+                            val panelHeight by animateDpAsState(gripHeight + (maxHeight - gripHeight) * fraction,
+                                animationSpec = tween(if (fraction == 0f) 180 else 60), label = "식당 목록 높이")
+                            val listScroll = rememberScrollState()
+                            fun resize(delta: Float): Float {
+                                val old = fraction
+                                fraction = (old - delta / heightPx).coerceIn(0f, .62f)
+                                return (old - fraction) * heightPx
+                            }
+                            val connection = remember(heightPx, listScroll) {
+                                object : NestedScrollConnection {
+                                    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                                        if (source != NestedScrollSource.UserInput || listScroll.value != 0) return Offset.Zero
+                                        return Offset(0f, resize(available.y))
                                     }
                                 }
                             }
-                            if (results) ResultsPage(filtered, selectedId, savedIds, toggle,
-                                { detailId = it }, expanded, { expanded = !expanded })
-                            else NearbyRecommendations(filtered.firstOrNull { it.id == selectedId } ?: filtered.firstOrNull(),
-                                savedIds, toggle, { detailId = it }, { results = true })
+                            Box(Modifier.fillMaxSize().padding(bottom = panelHeight).pointerInput(Unit) {
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(false, PointerEventPass.Initial)
+                                    do {
+                                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                                        if (event.changes.size > 1 || event.changes.any {
+                                            (it.position - down.position).getDistance() > viewConfiguration.touchSlop
+                                        }) fraction = 0f
+                                    } while (event.changes.any { it.pressed })
+                                }
+                            }) {
+                                PreviewMap(filtered.map { it.id }.toSet(), selectedId, target, {
+                                    selectedId = it; results = true; fraction = .29f
+                                }, Modifier.fillMaxSize())
+                            }
+                            Column(Modifier.fillMaxWidth().padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Box(Modifier.padding(end = 52.dp)) {
+                                    SearchBar(query, { query = it }, { results = true; fraction = .29f })
+                                }
+                                BenefitFilters(category, { category = it; results = true; fraction = .29f })
+                            }
+                            Box(Modifier.align(Alignment.TopEnd).padding(14.dp)) { CurrentLocationButton { target = it } }
+                            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                                .height(panelHeight).background(Color.White)) {
+                                Box(Modifier.fillMaxWidth().height(gripHeight)
+                                    .semantics { contentDescription = "식당 목록 손잡이" }
+                                    .draggable(rememberDraggableState { resize(it) }, Orientation.Vertical,
+                                        onDragStopped = { velocity ->
+                                            fraction = when {
+                                                velocity > 950f -> 0f
+                                                fraction > .45f -> .62f
+                                                fraction > .055f || velocity < -450f -> .29f
+                                                else -> 0f
+                                            }
+                                        })
+                                    .clickable { fraction = if (fraction == 0f) .29f else 0f }, contentAlignment = Alignment.Center) {
+                                    Box(Modifier.size(42.dp, 4.dp).background(C.Line, RoundedCornerShape(2.dp)))
+                                }
+                                if (panelHeight > gripHeight) Column(Modifier.nestedScroll(connection).verticalScroll(listScroll)) {
+                                    ResultsPage(filtered, selectedId, savedIds, toggle, { detailId = it },
+                                        fraction > .5f, { fraction = if (fraction > .5f) .29f else .62f })
+                                }
+                            }
                         }
                     }
                     CustomerNavigation(destination == "saved",
@@ -92,10 +133,6 @@ fun CustomerPreviewApp() {
                 }
             }
         }
-        if(showFilters) AlertDialog(onDismissRequest = {showFilters = false},
-            title = {Label("카테고리",20,bold = true)},
-            text = {CuisineFilters(category,{category = it})},
-            confirmButton = {TextButton(onClick = {showFilters = false}) {Text("적용")}})
     }
 }
 
@@ -116,7 +153,7 @@ private fun SearchBar(query: String, onQuery: (String) -> Unit, onSearch: () -> 
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { keyboard?.hide(); onSearch() }),
                 decorationBox = { field ->
-                    Box { if(query.isEmpty()) Label("오늘은 어떤 맛을 찾으세요?",14,C.Muted); field() }
+                    Box { if(query.isEmpty()) Label("식당이나 혜택을 검색하세요",14,C.Muted); field() }
                 })
             if(query.isNotEmpty()) AssetButton(ResultsAssets.X,"검색어 지우기",16.dp) { onQuery("") }
             else if(!results) AssetButton(NearbyAssets.ArrowRight,"검색",16.dp) { keyboard?.hide(); onSearch() }
@@ -125,45 +162,10 @@ private fun SearchBar(query: String, onQuery: (String) -> Unit, onSearch: () -> 
 }
 
 @Composable
-private fun CuisineFilters(category: String, onCategory: (String) -> Unit, modifier: Modifier = Modifier) {
+private fun BenefitFilters(category: String, onCategory: (String) -> Unit, modifier: Modifier = Modifier) {
     Row(modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-        listOf("전체","한식","양식","일식","카페").forEach {
+        benefitFilters.forEach {
             FilterChipUi(it,category == it,{ onCategory(it) })
-        }
-    }
-}
-
-@Composable
-private fun NearbyRecommendations(item: PreviewRestaurant?, saved: List<String>, toggle: (String) -> Unit,
-    open: (String) -> Unit, results: () -> Unit) {
-    Column(Modifier.fillMaxWidth().heightIn(min = 376.dp).background(Color.White,
-        RoundedCornerShape(topStart = 28.dp,topEnd = 28.dp))) {
-        SheetGrip()
-        Column(Modifier.padding(start = 20.dp,end = 20.dp,top = 4.dp,bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Label("가까운 곳에서, 맛있는 발견",21,bold = true)
-                    Spacer(Modifier.height(4.dp)); Label("내 주변 500m · 지금 영업 중인 24곳",12,C.Muted)
-                }
-                AssetButton(NearbyAssets.SlidersHorizontal,"주변 식당 필터",22.dp,results)
-            }
-            if(item != null) RestaurantCard(item,item.id in saved,{toggle(item.id)},{open(item.id)})
-            Row(Modifier.fillMaxWidth().height(64.dp).background(C.LightGreen,RoundedCornerShape(12.dp))
-                .padding(horizontal = 14.dp),verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                AssetIcon(NearbyAssets.TicketPercent,25.dp)
-                Column(Modifier.weight(1f)) {
-                    Label("맛있는 동네, 반가운 혜택",13,C.DeepGreen,true)
-                    Label("연남동 제휴 식당 12곳의 혜택을 만나보세요",11,C.Green)
-                }
-                AssetIcon(NearbyAssets.ChevronRight,17.dp)
-            }
-            Row(Modifier.fillMaxWidth().height(30.dp).clickable(onClick = results),
-                verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.Center) {
-                Label("주변 식당 모두 보기",13,bold = true); Spacer(Modifier.width(6.dp))
-                AssetIcon(NearbyAssets.ArrowRight,16.dp)
-            }
         }
     }
 }
@@ -172,7 +174,6 @@ private fun NearbyRecommendations(item: PreviewRestaurant?, saved: List<String>,
 private fun ResultsPage(items: List<PreviewRestaurant>, selected: String, saved: List<String>,
     toggle: (String) -> Unit, open: (String) -> Unit, expanded: Boolean, expand: () -> Unit) {
     Column(Modifier.fillMaxWidth().background(Color.White,RoundedCornerShape(topStart = 24.dp,topEnd = 24.dp))) {
-        SheetGrip()
         Column(Modifier.padding(horizontal = 20.dp),verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
                 Label("주변 식당",18,bold = true); Label("  ${items.size}",15,C.Green,true)
@@ -197,14 +198,14 @@ private fun ResultsPage(items: List<PreviewRestaurant>, selected: String, saved:
                     }
                 } else if(expanded || index == 1) {
                     RestaurantCard(item,item.id in saved,{toggle(item.id)},{open(item.id)},
-                        photo = if(item.id == "sodam") ResultsAssets.NoodleDishPhoto else item.photo)
-                    if(item.id == "sodam") Label("담백한 멸치육수와 매일 뽑는 생면",11,C.Muted)
+                        photo = if(item.id == "103") ResultsAssets.NoodleDishPhoto else item.photo)
+                    if(item.id == "103") Label("담백한 멸치육수와 매일 뽑는 생면",11,C.Muted)
                 }
             }
             Row(Modifier.fillMaxWidth().height(42.dp).clickable(onClick = expand),
                 horizontalArrangement = Arrangement.Center,verticalAlignment = Alignment.CenterVertically) {
                 AssetIcon(ResultsAssets.List,17.dp); Spacer(Modifier.width(6.dp))
-                Label(if(expanded) "지도 다시 보기" else "목록 더보기",12,C.Green,true)
+                Label(if(expanded) "목록 줄이기" else "목록 더보기",12,C.Green,true)
             }
             Spacer(Modifier.height(8.dp))
         }
@@ -218,7 +219,7 @@ private fun SavedPage(saved: List<String>, toggle: (String) -> Unit, open: (Stri
     var reverse by rememberSaveable { mutableStateOf(false) }
     var showCollectionDialog by remember { mutableStateOf(false) }
     val allSaved = PreviewRestaurants.filter { it.id in saved }
-    val items = allSaved.filter { (filter == "전체" || filter == "영업 중" || it.category == filter) &&
+    val items = allSaved.filter { it.matchesBenefit(filter) &&
         (collection == null || it.collection == collection) }.let { if(reverse) it.reversed() else it }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         BrandHeader(true)
@@ -250,7 +251,7 @@ private fun SavedPage(saved: List<String>, toggle: (String) -> Unit, open: (Stri
         SectionBreak()
         Row(Modifier.fillMaxWidth().height(56.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp),
             verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            listOf("전체","한식","카페","영업 중").forEach { label ->
+            benefitFilters.forEach { label ->
                 FilterChipUi(if(label == "전체") "전체 ${allSaved.size}" else label,filter == label,{filter = label})
             }
         }

@@ -21,7 +21,7 @@ import kotlin.math.roundToInt
 
 /** Figma's static neighborhood illustration; intentionally no live map or location request. */
 @Composable
-internal fun PreviewMap(results: Boolean, visibleIds: Set<String>, selectedId: String,
+internal fun IllustrationMap(results: Boolean, visibleIds: Set<String>, selectedId: String,
     onSelect: (String) -> Unit, modifier: Modifier = Modifier) {
     val streets = figmaBitmap(NearbyAssets.MainWalkingStreets)
     val forest = figmaBitmap(NearbyAssets.GyeonguiForestTrail)
@@ -51,17 +51,17 @@ internal fun PreviewMap(results: Boolean, visibleIds: Set<String>, selectedId: S
                 asset(accuracy,180f,250f,52f,52f); asset(location,197f,267f,18f,18f)
             }
         }
-        Label("연남동", 13, Color(0xFFA4AC9E), true, Modifier.offset((29*ratio).dp,(56*ratio).dp))
-        Label("동교로", 10, Color(0xFF989F94), modifier = Modifier.offset((12*ratio).dp,(188*ratio).dp))
-        Label("연남파출소", 10, Color(0xFF92998E), modifier = Modifier.offset((306*ratio).dp,(245*ratio).dp))
-        Label("경의선숲길", 11, Color(0xFF82967A), true, Modifier.offset((222*ratio).dp,(51*ratio).dp).rotate(-42f))
+        Label("숭실대", 13, Color(0xFFA4AC9E), true, Modifier.offset((29*ratio).dp,(56*ratio).dp))
+        Label("상도로", 10, Color(0xFF989F94), modifier = Modifier.offset((12*ratio).dp,(188*ratio).dp))
+        Label("숭실대입구역", 10, Color(0xFF92998E), modifier = Modifier.offset((306*ratio).dp,(245*ratio).dp))
+        Label("숭실대학교", 11, Color(0xFF82967A), true, Modifier.offset((222*ratio).dp,(51*ratio).dp).rotate(-42f))
         Label("동네한입 지도   ━━━━ 100m", 9, Color(0xFF939C8D),
             modifier = Modifier.align(Alignment.BottomStart).padding(12.dp, 10.dp))
-        listOf(Triple("green",22f,128f),Triple("ongi",154f,188f),Triple("gyeol",28f,287f),Triple("sodam",281f,302f))
+        listOf(Triple("104",22f,128f),Triple("101",154f,188f),Triple("102",28f,287f),Triple("103",281f,302f))
             .filter { it.first in visibleIds }.forEach { (id,x,y) ->
                 val item = PreviewRestaurants.first { it.id == id }
                 val selected = id == selectedId
-                val markerY = if (results && id == "ongi") 108f else if (results && id == "green") 64f else if (results && id == "sodam") 164f else y
+                val markerY = if (results && id == "101") 108f else if (results && id == "104") 64f else if (results && id == "103") 164f else y
                 Column(Modifier.offset((x*ratio).dp,(markerY*ratio).dp).clickable { onSelect(id) },
                     horizontalAlignment = Alignment.CenterHorizontally) {
                     Row(Modifier.shadow(3.dp,RoundedCornerShape(10.dp)).height(34.dp)

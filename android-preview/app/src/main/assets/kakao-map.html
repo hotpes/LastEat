@@ -1,0 +1,26 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="upgrade-insecure-requests"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>html,body,#map{width:100%;height:100vh;margin:0}body{font:14px sans-serif;background:#eef3ec}#status{position:absolute;top:48%;width:100%;text-align:center;z-index:2}button.pin{width:34px;height:40px;border:0;background:transparent;padding:0;position:relative;cursor:pointer}.pin:before{content:"";position:absolute;left:6px;top:4px;width:21px;height:21px;border:2px solid white;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--color);box-shadow:0 1px 4px #0005}.pin:after{content:"";position:absolute;left:15px;top:13px;width:7px;height:7px;background:white;border-radius:50%}.pin.selected{transform:scale(1.14);transform-origin:bottom center}.dot{display:block;width:13px;height:13px;background:#2176dc;border:2px solid white;border-radius:100%}</style></head>
+<body><div id="map"></div><div id="status">카카오 지도 불러오는 중…</div>
+<script>
+let map, pin, overlays=[];
+const statusBox=document.querySelector('#status');
+function failed(){statusBox.textContent='카카오 지도를 불러오지 못했어요. 네트워크와 등록 도메인을 확인해 주세요.';}
+const timer=setTimeout(failed,15000);
+function boot(){if(!window.kakao || !kakao.maps){failed();return;}
+kakao.maps.load(()=>{
+ const sizeMap=()=>{const h=Math.round(window.innerHeight);if(h>0 && document.querySelector("#map").style.height!==h+"px"){document.querySelector("#map").style.height=h+"px";if(map)map.relayout();}};
+ sizeMap();window.addEventListener("resize",sizeMap);window.visualViewport?.addEventListener("resize",sizeMap);
+ map=new kakao.maps.Map(document.querySelector('#map'),{center:new kakao.maps.LatLng(__LAT__,__LNG__),level:3});
+ clearTimeout(timer);statusBox.hidden=true;document.title='lasteat-ready';
+ window.addEventListener('resize',()=>map.relayout());
+});}
+function renderStores(stores,selected){
+ overlays.forEach(o=>o.setMap(null));overlays=stores.map(s=>{
+ const b=document.createElement('button');b.className=s.id===selected?'pin selected':'pin';b.style.setProperty('--color',s.color);b.setAttribute('aria-label',s.name+' · '+s.type);
+ b.onclick=()=>{location.href='lasteat://store/'+encodeURIComponent(s.id)};
+ return new kakao.maps.CustomOverlay({map,position:new kakao.maps.LatLng(s.lat,s.lng),content:b,clickable:true,zIndex:s.id===selected?2:1});
+ });}
+function locate(lat,lng){const pos=new kakao.maps.LatLng(lat,lng);if(pin)pin.setMap(null);
+ const dot=document.createElement('span');dot.className='dot';dot.title='내 위치';
+ pin=new kakao.maps.CustomOverlay({map,position:pos,content:dot});map.setCenter(pos);}
+</script><script src="https://dapi.kakao.com/v2/maps/sdk.js?appkey=__KEY__&amp;autoload=false" onload="boot()" onerror="failed()"></script></body></html>

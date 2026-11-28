@@ -3,7 +3,7 @@ pluginManagement {
 }
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-    repositories { google(); mavenCentral() }
+    repositories { google(); mavenCentral(); maven("https://devrepo.kakao.com/nexus/repository/kakaomap-releases/") { content { includeGroup("com.kakao.maps.open") } } }
 }
 rootProject.name = "LastEatPreview"
 include(":app")
