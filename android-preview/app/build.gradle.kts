@@ -55,6 +55,7 @@ android {
     }
 }
 dependencies {
+    testImplementation("junit:junit:4.13.2")
     implementation("com.kakao.maps.open:android:2.15.2")
     implementation("com.kakao.sdk:v2-user:2.26.0")
     implementation("com.caverock:androidsvg-aar:1.4")

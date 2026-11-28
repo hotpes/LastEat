@@ -20,7 +20,7 @@ import com.kakao.vectormap.label.LabelOptions
 import com.lasteat.app.BuildConfig
 
 @Composable
-internal fun PreviewMap(visibleIds: Set<String>, selectedId: String, target: MapTarget?,
+internal fun PreviewMap(stores: List<PreviewRestaurant>, selectedId: String, target: MapTarget?,
     onSelect: (String) -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -30,7 +30,7 @@ internal fun PreviewMap(visibleIds: Set<String>, selectedId: String, target: Map
     val streetMap = !supported || BuildConfig.KAKAO_MAP_NATIVE_KEY.isBlank() || error != null
 
     if (streetMap) {
-        KakaoWebMap(visibleIds, selectedId, target, onSelect, modifier)
+        KakaoWebMap(stores, selectedId, target, onSelect, modifier)
         return
     }
     val view = remember(context) {
@@ -71,10 +71,10 @@ internal fun PreviewMap(visibleIds: Set<String>, selectedId: String, target: Map
     LaunchedEffect(map, target) {
         target?.let { map?.moveCamera(com.kakao.vectormap.camera.CameraUpdateFactory.newCenterPosition(LatLng.from(it.lat, it.lng), 16)) }
     }
-    LaunchedEffect(map, visibleIds, selectedId) {
+    LaunchedEffect(map, stores, selectedId) {
         val layer = map?.labelManager?.layer ?: return@LaunchedEffect
         layer.removeAll()
-        for (item in PreviewRestaurants.filter { it.id in visibleIds }) {
+        for (item in stores) {
 
             val bitmap = Bitmap.createBitmap(64, 84, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bitmap)

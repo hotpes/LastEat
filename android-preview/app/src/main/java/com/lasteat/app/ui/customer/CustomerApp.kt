@@ -49,7 +49,7 @@ fun CustomerPreviewApp() {
             (query.isBlank() || query.trim().split(Regex("\\s+")).all { term ->
                 "${item.name} ${item.description} ${item.category} ${item.benefit} 숭실대".contains(term,ignoreCase = true)
             })
-    }
+    }.map { it.forFilter(category) }
     BackHandler(detailId != null || results) {
         if (detailId != null) detailId = null else { results = false; fraction = .29f; query = "" }
     }
@@ -93,7 +93,7 @@ fun CustomerPreviewApp() {
                                     } while (event.changes.any { it.pressed })
                                 }
                             }) {
-                                PreviewMap(filtered.map { it.id }.toSet(), selectedId, target, {
+                                PreviewMap(filtered, selectedId, target, {
                                     selectedId = it; results = true; fraction = .29f
                                 }, Modifier.fillMaxSize())
                             }
@@ -220,7 +220,7 @@ private fun SavedPage(saved: List<String>, toggle: (String) -> Unit, open: (Stri
     var showCollectionDialog by remember { mutableStateOf(false) }
     val allSaved = PreviewRestaurants.filter { it.id in saved }
     val items = allSaved.filter { it.matchesBenefit(filter) &&
-        (collection == null || it.collection == collection) }.let { if(reverse) it.reversed() else it }
+        (collection == null || it.collection == collection) }.map { it.forFilter(filter) }.let { if(reverse) it.reversed() else it }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         BrandHeader(true)
         Column(Modifier.fillMaxWidth().height(80.dp).padding(horizontal = 20.dp,vertical = 12.dp)) {

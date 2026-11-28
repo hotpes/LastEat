@@ -15,10 +15,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 @Composable
-internal fun KakaoWebMap(ids: Set<String>, selected: String, target: MapTarget?,
+internal fun KakaoWebMap(items: List<PreviewRestaurant>, selected: String, target: MapTarget?,
     select: (String) -> Unit, modifier: Modifier) {
     val onSelect by rememberUpdatedState(select)
-    val visible by rememberUpdatedState(ids)
+    val visible by rememberUpdatedState(items.map { it.id }.toSet())
     var view by remember { mutableStateOf<WebView?>(null) }
     var ready by remember { mutableStateOf(false) }
     if (BuildConfig.KAKAO_MAP_JS_KEY.isEmpty()) {
@@ -53,10 +53,10 @@ internal fun KakaoWebMap(ids: Set<String>, selected: String, target: MapTarget?,
             view = this
         }
     }, onRelease = { it.stopLoading(); it.destroy() })
-    LaunchedEffect(ready, ids, selected) {
+    LaunchedEffect(ready, items, selected) {
         if (ready) {
             val stores = JSONArray()
-            PreviewRestaurants.filter { it.id in ids }.forEach {
+            items.forEach {
                 stores.put(JSONObject().put("id", it.id).put("name", it.name).put("lat", it.lat).put("lng", it.lng).put("color", it.pinColor).put("type", it.kind?.label ?: "혜택 없음"))
             }
             view?.evaluateJavascript("renderStores($stores,${JSONObject.quote(selected)})", null)
