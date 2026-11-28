@@ -1,35 +1,62 @@
 import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
-val localSettings = Properties().apply {
+
+val kakaoNativeAppKey = providers.gradleProperty("KAKAO_NATIVE_APP_KEY")
+    .orElse(providers.environmentVariable("KAKAO_NATIVE_APP_KEY"))
+    .getOrElse("")
+    .trim()
+require(kakaoNativeAppKey.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' }) {
+    "KAKAO_NATIVE_APP_KEY contains an invalid character."
+}
+
+val mapSettings = Properties().apply {
     rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
-val mapKey = localSettings.getProperty("KAKAO_MAP_NATIVE_KEY", "").trim().takeIf { it.matches(Regex("[a-fA-F0-9]{32}")) }.orEmpty()
-val jsMapKey = localSettings.getProperty("KAKAO_MAP_JS_KEY", "").trim().takeIf { it.matches(Regex("[a-fA-F0-9]{32}")) }.orEmpty()
+fun mapKey(name: String, fallback: String = "") = providers.gradleProperty(name)
+    .orElse(providers.environmentVariable(name)).orNull?.trim()
+    ?: mapSettings.getProperty(name, fallback).trim()
+
 android {
     namespace = "com.lasteat.app"
     compileSdk = 36
     defaultConfig {
         applicationId = "com.lasteat.preview"
-        buildConfigField("String", "KAKAO_MAP_NATIVE_KEY", "\"$mapKey\"")
-        buildConfigField("String", "KAKAO_MAP_JS_KEY", "\"$jsMapKey\"")
+        for ((name, value) in mapOf(
+            "KAKAO_MAP_NATIVE_KEY" to mapKey("KAKAO_MAP_NATIVE_KEY", kakaoNativeAppKey),
+            "KAKAO_MAP_JS_KEY" to mapKey("KAKAO_MAP_JS_KEY")
+        )) {
+            require(value.isEmpty() || value.matches(Regex("[0-9a-fA-F]{32}"))) { "Invalid $name" }
+            buildConfigField("String", name, "\"$value\"")
+        }
         minSdk = 26
         targetSdk = 36
         versionCode = 1
         versionName = "1.0-preview"
+        buildConfigField("String", "KAKAO_NATIVE_APP_KEY", "\"$kakaoNativeAppKey\"")
+        manifestPlaceholders["kakaoLoginScheme"] = if (kakaoNativeAppKey.isEmpty()) {
+            "lasteat-kakao-unconfigured"
+        } else {
+            "kakao$kakaoNativeAppKey"
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true; buildConfig = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
 }
 dependencies {
     implementation("com.kakao.maps.open:android:2.15.2")
+    implementation("com.kakao.sdk:v2-user:2.26.0")
     implementation("com.caverock:androidsvg-aar:1.4")
     implementation(platform("androidx.compose:compose-bom:2025.10.01"))
     implementation("androidx.activity:activity-compose:1.11.0")
