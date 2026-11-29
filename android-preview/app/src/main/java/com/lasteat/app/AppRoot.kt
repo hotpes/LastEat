@@ -5,6 +5,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,6 +25,7 @@ import com.lasteat.app.onboarding.CustomerKakaoScreen
 import com.lasteat.app.onboarding.CustomerStartScreen
 import com.lasteat.app.onboarding.DemoOwnerHost
 import com.lasteat.app.onboarding.LocationGuideScreen
+import com.lasteat.app.onboarding.LocationHelper
 import com.lasteat.app.onboarding.NeighborhoodSelectScreen
 import com.lasteat.app.onboarding.OnbTheme
 import com.lasteat.app.onboarding.OnboardingSamples
@@ -36,6 +39,9 @@ import com.lasteat.app.onboarding.SplashScreen
 import com.lasteat.app.onboarding.TermsKind
 import com.lasteat.app.onboarding.TermsScreen
 import com.lasteat.app.ui.customer.CustomerPreviewApp
+import com.lasteat.app.ui.customer.LocalMapConfig
+import com.lasteat.app.ui.customer.MapConfig
+import kotlinx.coroutines.launch
 import com.lasteat.app.ui.owner.OwnerScreen
 
 /** 앱 전체 화면 */
@@ -76,6 +82,9 @@ internal fun AppRoot(
     val customerState = rememberSaveableStateHolder()
 
     var neighborhood by remember { mutableStateOf(prefs.neighborhood) }
+    var mapCenter by remember { mutableStateOf(prefs.mapCenter ?: OnboardingSamples.centerOf(prefs.neighborhood)) }
+    var locating by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     var demoSignedIn by remember { mutableStateOf(prefs.demoSignedIn) }
     var demoStore by remember { mutableStateOf(prefs.demoStoreName) }
     var draft by remember { mutableStateOf(OwnerRegistrationDraft()) }
@@ -99,8 +108,14 @@ internal fun AppRoot(
     fun resetTo(s: AppScreen) { stack.clear(); stack.add(s) }
     BackHandler(enabled = stack.size > 1 && top != AppScreen.OwnerBiz) { pop() }
 
+    /** 동네 바꾸기. 좌표를 모르면 동네 대표 좌표 */
+    fun setNeighborhood(name: String, center: Pair<Double, Double>? = null) {
+        neighborhood = name; prefs.neighborhood = name
+        mapCenter = center ?: OnboardingSamples.centerOf(name); prefs.mapCenter = mapCenter
+    }
+
     fun goCustomerHome(selected: String? = null) {
-        selected?.let { neighborhood = it; prefs.neighborhood = it }
+        selected?.let { setNeighborhood(it) }
         prefs.role = AppRole.Customer
         resetTo(AppScreen.CustomerHome)
     }
@@ -219,7 +234,25 @@ internal fun AppRoot(
 
         AppScreen.LocationGuide -> OnbTheme {
             // TODO(지도 SDK): 실제 좌표 → 동네 이름 변환은 카카오 지도 SDK 연결 후. 지금은 저장된 동네 사용.
-            LocationGuideScreen(onGranted = { goCustomerHome() }, onManual = { push(AppScreen.Neighborhood) }, onBack = ::pop)
+            LocationGuideScreen(
+                onGranted = {
+                    // 현재 위치 → 동네 이름 (Geocoder). 못 찾으면 동네 직접 선택으로
+                    if (!locating) scope.launch {
+                        locating = true
+                        val place = LocationHelper.currentPlace(context)
+                        locating = false
+                        if (place != null) {
+                            setNeighborhood(place.name, place.lat to place.lng)
+                            goCustomerHome()
+                        } else {
+                            Toast.makeText(context, "현재 위치를 찾지 못했어요. 동네를 직접 골라 주세요.", Toast.LENGTH_SHORT).show()
+                            push(AppScreen.Neighborhood)
+                        }
+                    }
+                },
+                onManual = { push(AppScreen.Neighborhood) },
+                onBack = ::pop,
+            )
         }
 
         AppScreen.Neighborhood -> OnbTheme {
@@ -228,7 +261,8 @@ internal fun AppRoot(
                 current = neighborhood,
                 fromHome = fromHome,
                 onConfirm = { n ->
-                    if (fromHome) { neighborhood = n.name; prefs.neighborhood = n.name; pop() } else goCustomerHome(n.name)
+                    if (fromHome) { setNeighborhood(n.name, n.lat to n.lng); pop() }
+                    else { setNeighborhood(n.name, n.lat to n.lng); goCustomerHome() }
                 },
                 onBack = ::pop,
             )
@@ -279,21 +313,24 @@ internal fun AppRoot(
                         prefs.role = AppRole.Owner
                         resetTo(AppScreen.OwnerDone)
                     } else {
-                        // TODO(지도 SDK): 주소 검색으로 정확한 좌표를 받기 전까지 동네 대표 좌표 사용
-                        val point = OnboardingSamples.approximateLocation(filled.address, neighborhood)
-                        ownerSession.registerOwner(
-                            OwnerRegistrationRequest(
-                                businessNumber = filled.businessNumber,
-                                openDate = filled.openDate,
-                                representativeName = filled.representativeName,
-                                storeName = filled.storeName,
-                                category = filled.categoryCode,
-                                address = filled.fullAddress,
-                                lat = point.lat,
-                                lng = point.lng,
-                                phone = filled.phone.ifBlank { null },
-                            ),
-                        )
+                        // 가게 주소 → 좌표 (Geocoder). 못 찾으면 동네 대표 좌표
+                        scope.launch {
+                            val point = LocationHelper.geocode(context, filled.address)
+                                ?: OnboardingSamples.approximateLocation(filled.address, neighborhood).let { it.lat to it.lng }
+                            ownerSession.registerOwner(
+                                OwnerRegistrationRequest(
+                                    businessNumber = filled.businessNumber,
+                                    openDate = filled.openDate,
+                                    representativeName = filled.representativeName,
+                                    storeName = filled.storeName,
+                                    category = filled.categoryCode,
+                                    address = filled.fullAddress,
+                                    lat = point.first,
+                                    lng = point.second,
+                                    phone = filled.phone.ifBlank { null },
+                                ),
+                            )
+                        }
                     }
                 },
                 onBack = { ownerSession.clearRegistrationError(); pop() },
@@ -321,6 +358,7 @@ internal fun AppRoot(
         }
 
         AppScreen.CustomerHome -> customerState.SaveableStateProvider("customer") {
+          CompositionLocalProvider(LocalMapConfig provides MapConfig(kakaoConfigured, mapCenter.first, mapCenter.second)) {
             CustomerPreviewApp(
                 neighborhood = neighborhood,
                 signedIn = signedIn,
@@ -334,9 +372,11 @@ internal fun AppRoot(
                     demoSignedIn = false; demoStore = null; demoHost = null
                     draft = OwnerRegistrationDraft()
                     neighborhood = prefs.neighborhood
+                    mapCenter = OnboardingSamples.centerOf(neighborhood)
                     resetTo(AppScreen.RoleSelect)
                 },
             )
+          }
         }
     }
 }

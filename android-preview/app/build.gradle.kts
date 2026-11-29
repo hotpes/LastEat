@@ -40,6 +40,7 @@ android {
 }
 dependencies {
     implementation("com.kakao.sdk:v2-user:2.26.0")
+    implementation("com.kakao.maps.open:android:2.12.18") // 카카오맵 SDK v2 (같은 네이티브 앱 키 사용)
     implementation("com.caverock:androidsvg-aar:1.4")
     implementation(platform("androidx.compose:compose-bom:2025.10.01"))
     implementation("androidx.activity:activity-compose:1.11.0")

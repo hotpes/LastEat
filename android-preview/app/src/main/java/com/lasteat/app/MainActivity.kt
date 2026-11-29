@@ -15,6 +15,7 @@ import com.kakao.sdk.common.KakaoSdk
 import com.kakao.sdk.common.model.ClientError
 import com.kakao.sdk.common.model.ClientErrorCause
 import com.kakao.sdk.user.UserApiClient
+import com.kakao.vectormap.KakaoMapSdk
 import java.io.IOException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -27,7 +28,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val kakaoKey = BuildConfig.KAKAO_NATIVE_APP_KEY
-        if (kakaoKey.isNotEmpty()) KakaoSdk.init(applicationContext, kakaoKey)
+        if (kakaoKey.isNotEmpty()) {
+            KakaoSdk.init(applicationContext, kakaoKey)
+            KakaoMapSdk.init(applicationContext, kakaoKey) // 카카오맵: 키가 있을 때만 실제 지도 사용
+        }
         setContent {
             // 온보딩(스플래시 → 역할 선택 → 주민/사장님) 후 손님 앱·사장님 앱으로 이어집니다. AppRoot.kt 참고
             AppRoot(

@@ -52,6 +52,9 @@ object OnboardingSamples {
         return neighborhoods.filter { n -> words.all { "${n.name} ${n.region}".contains(it) } }
     }
 
+    fun centerOf(name: String): Pair<Double, Double> =
+        (neighborhoods.firstOrNull { it.name == name } ?: neighborhoods.first()).let { it.lat to it.lng }
+
     /** 주소 안의 동네 이름으로 대략의 좌표를 고릅니다. 못 찾으면 선택한 동네 좌표. */
     fun approximateLocation(address: String, fallback: String): Neighborhood =
         neighborhoods.firstOrNull { address.contains(it.name.removeSuffix("동")) }
@@ -73,6 +76,18 @@ class AppPrefs(context: Context) {
     var neighborhood: String
         get() = prefs.getString("neighborhood", null) ?: "연남동"
         set(value) = edit { putString("neighborhood", value) }
+
+    /** 지도 중심 좌표 (현재 위치로 시작했으면 실제 좌표, 아니면 동네 대표 좌표) */
+    var mapCenter: Pair<Double, Double>?
+        get() {
+            val lat = prefs.getString("center_lat", null)?.toDoubleOrNull() ?: return null
+            val lng = prefs.getString("center_lng", null)?.toDoubleOrNull() ?: return null
+            return lat to lng
+        }
+        set(value) = edit {
+            if (value == null) { remove("center_lat"); remove("center_lng") }
+            else { putString("center_lat", value.first.toString()); putString("center_lng", value.second.toString()) }
+        }
 
     var customerTermsAgreed: Boolean
         get() = prefs.getBoolean("terms_customer", false)

@@ -93,11 +93,11 @@ fun CustomerPreviewApp(
                                     FilterChipUi("혜택 있는 곳",benefitsOnly,{benefitsOnly = !benefitsOnly})
                                     FilterChipUi("필터",false,{showFilters = true},ResultsAssets.SlidersHorizontal)
                                 }
-                                if (!expanded) PreviewMap(true,filtered.map { it.id }.toSet(),selectedId,
+                                if (!expanded) NeighborhoodMap(true,filtered.map { it.id }.toSet(),selectedId,
                                     { selectedId = it })
                             } else {
                                 Box {
-                                    PreviewMap(false, filtered.map { it.id }.toSet(), selectedId,
+                                    NeighborhoodMap(false, filtered.map { it.id }.toSet(), selectedId,
                                         { selectedId = it; category = PreviewRestaurants.first { item -> item.id == it }.category; results = true })
                                     Column(Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) {
                                         SearchBar(query, { query = it }, { results = true })

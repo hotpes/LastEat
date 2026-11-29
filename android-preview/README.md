@@ -87,5 +87,16 @@ SVG 표시는 Apache-2.0 라이선스의 [AndroidSVG](https://bigbadaboom.github
 | `onboarding/DemoOwnerHost.kt` | 시연 모드 사장님 화면 상태 |
 | `ui/customer/CustomerPages.kt` | 혜택·이벤트, My, 비로그인 저장 화면 |
 
-남은 일: 지도 SDK(주소 검색·좌표·현재 위치→동네), 손님 화면 API 연결(가게·할인 공지·저장),
+### 카카오맵 (지도)
+
+- **카카오맵 SDK v2** (`com.kakao.maps.open:android:2.12.18`)를 카카오 로그인과 **같은 네이티브 앱 키**로 씁니다.
+  키가 있으면 주변 탐색·검색 결과에 실제 지도와 식당 마커가, 없으면 기존 Figma 정적 지도가 나옵니다 (`NeighborhoodMap.kt`).
+- 마커를 누르면 식당이 선택되고, 동네를 바꾸면 지도 중심이 이동합니다.
+- **카카오 개발자 콘솔 설정 필요**: 내 애플리케이션 → 플랫폼 → Android에 패키지명 `com.lasteat.preview`와 **키 해시** 등록,
+  카카오맵 사용 설정 ON. 안 되어 있으면 지도 대신 정적 지도로 자동 대체됩니다.
+- **현재 위치 → 동네**, **가게 주소 → 좌표**는 Android 기본 `LocationManager`·`Geocoder`로 처리합니다 (`LocationHelper.kt`).
+  못 찾으면 동네 직접 선택 / 동네 대표 좌표로 대체합니다.
+- 샘플 식당 좌표는 `PreviewRestaurantPositions`에 있고, API 연동 시 `GET /stores`의 좌표로 바꿉니다.
+
+남은 일: 주소 검색 화면(카카오 로컬 API), 손님 화면 API 연결(가게·할인 공지·저장),
 마감할인·예약 화면, 약관 전문 링크, 시연용 기능 정리.
