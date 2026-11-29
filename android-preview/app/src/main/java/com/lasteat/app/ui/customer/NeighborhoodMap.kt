@@ -32,6 +32,7 @@ import com.kakao.vectormap.camera.CameraUpdateFactory
 import com.kakao.vectormap.label.LabelOptions
 import com.kakao.vectormap.label.LabelStyle
 import com.kakao.vectormap.label.LabelStyles
+import com.kakao.vectormap.label.LabelTextBuilder
 import com.kakao.vectormap.label.LabelTextStyle
 
 /**
@@ -135,7 +136,7 @@ private fun KakaoNeighborhoodMap(
             layer.addLabel(
                 LabelOptions.from(item.id, LatLng.from(lat, lng))
                     .setStyles(if (item.id == selectedId) highlighted else normal)
-                    .setTexts("${item.name} ${item.rating}"),
+                    .setTexts(LabelTextBuilder().setTexts("${item.name} ${item.rating}")),
             )
         }
     }
