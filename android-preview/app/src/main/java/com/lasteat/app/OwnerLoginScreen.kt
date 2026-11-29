@@ -42,6 +42,8 @@ internal fun OwnerLoginScreen(
     onSignIn: () -> Unit,
     onRetry: () -> Unit,
     onClose: () -> Unit,
+    onReadCertificate: (() -> Unit)? = null,
+    certificateInfo: BusinessCertificateInfo? = null,
 ) {
     CustomerTheme {
         Surface(Modifier.fillMaxSize()) {
@@ -69,6 +71,15 @@ internal fun OwnerLoginScreen(
                                 KakaoLoginButton(onSignIn)
                             } else {
                                 LoginMessage("카카오 로그인 설정이 필요해요.")
+                            }
+                            if (onReadCertificate != null) {
+                                TextButton(onClick = onReadCertificate) { Text("사업자등록증 확인") }
+                            }
+                            certificateInfo?.let { info ->
+                                LoginMessage(
+                                    "확인한 등록증 정보\n사업자등록번호 ${info.businessNumber}\n" +
+                                        "개업일 ${info.openDate}\n대표자 ${info.representativeName}",
+                                )
                             }
                         }
                         is OwnerAccess.Granted -> Unit
