@@ -24,7 +24,7 @@ class OwnerReadException(
     cause: Throwable? = null,
 ) : IOException(message, cause)
 
-internal const val LAST_EAT_API_ROOT = "https://utils-projector-champion-translation.trycloudflare.com/api/v1"
+internal const val LAST_EAT_API_ROOT = "https://respective-coat-warming-frequent.trycloudflare.com/api/v1"
 
 /**
  * Read-only adapter for the owner GET endpoints in LastEat API v0.3.
