@@ -22,10 +22,23 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lasteat.app.ui.customer.CustomerColors as C
 
-/** Standalone UI entry point. State is sample-only and can be replaced by an API host later. */
+/**
+ * 손님 앱. 상태는 샘플이며 나중에 API 호스트로 바꿀 수 있습니다.
+ * 동네·로그인·사장님 이동은 온보딩(AppRoot)이 내려줍니다. 기본값으로 단독 실행도 됩니다.
+ */
 @Composable
-fun CustomerPreviewApp() {
+fun CustomerPreviewApp(
+    neighborhood: String = "연남동",
+    signedIn: Boolean = true,
+    nickname: String = "",
+    onNeighborhoodClick: () -> Unit = {},
+    onLogin: () -> Unit = {},
+    ownerMenuTitle: String = "우리 식당 등록하기",
+    onOwnerClick: () -> Unit = {},
+    onResetOnboarding: (() -> Unit)? = null,
+) {
     var destination by rememberSaveable { mutableStateOf("explore") }
+    var askLogin by remember { mutableStateOf(false) }
     var detailId by rememberSaveable { mutableStateOf<String?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
     var category by rememberSaveable { mutableStateOf("전체") }
@@ -36,7 +49,11 @@ fun CustomerPreviewApp() {
     var showFilters by remember { mutableStateOf(false) }
     var selectedId by rememberSaveable { mutableStateOf("ongi") }
     var savedIds by rememberSaveable { mutableStateOf(listOf("ongi", "gyeol", "sodam", "green")) }
-    val toggle: (String) -> Unit = { id -> savedIds = if (id in savedIds) savedIds - id else savedIds + id }
+    val toggle: (String) -> Unit = { id ->
+        if (!signedIn) askLogin = true // 비로그인은 저장 대신 로그인 안내
+        else savedIds = if (id in savedIds) savedIds - id else savedIds + id
+    }
+    val shownSaved = if (signedIn) savedIds else emptyList()
     val filtered = PreviewRestaurants.filter { item ->
         (category == "전체" || category == item.category) && (!benefitsOnly || item.benefit.isNotBlank()) &&
             (query.isBlank() || query.trim().split(Regex("\\s+")).all { term ->
@@ -52,12 +69,20 @@ fun CustomerPreviewApp() {
             Column(Modifier.fillMaxSize().widthIn(max = 600.dp)) {
                 if (detailId != null) {
                     val item = PreviewRestaurants.first { it.id == detailId }
-                    RestaurantDetail(item, item.id in savedIds, { toggle(item.id) }, { detailId = null })
+                    RestaurantDetail(item, item.id in shownSaved, { toggle(item.id) }, { detailId = null })
                 } else {
                     Box(Modifier.weight(1f)) {
-                        if (destination == "saved") SavedPage(savedIds, toggle, { detailId = it })
+                        if (destination == "saved") {
+                            if (signedIn) SavedPage(shownSaved, toggle, { detailId = it }, neighborhood, onNeighborhoodClick)
+                            else GuestSavedPage(neighborhood, onNeighborhoodClick, onLogin)
+                        }
+                        else if (destination == "benefits") BenefitsPage(neighborhood, onNeighborhoodClick, { detailId = it })
+                        else if (destination == "my") MyPage(
+                            neighborhood, onNeighborhoodClick, signedIn, nickname, shownSaved.size, onLogin,
+                            { destination = "saved" }, ownerMenuTitle, onOwnerClick, onResetOnboarding,
+                        )
                         else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                            if (!results) BrandHeader()
+                            if (!results) BrandHeader(location = neighborhood, onLocation = onNeighborhoodClick)
                             if (results) {
                                 SearchBar(query, { query = it }, { results = true }, true,
                                     { results = false; expanded = false; query = "" })
@@ -81,14 +106,16 @@ fun CustomerPreviewApp() {
                                     }
                                 }
                             }
-                            if (results) ResultsPage(filtered, selectedId, savedIds, toggle,
+                            if (results) ResultsPage(filtered, selectedId, shownSaved, toggle,
                                 { detailId = it }, expanded, { expanded = !expanded })
                             else NearbyRecommendations(filtered.firstOrNull { it.id == selectedId } ?: filtered.firstOrNull(),
-                                savedIds, toggle, { detailId = it }, { results = true })
+                                shownSaved, toggle, { detailId = it }, { results = true }, neighborhood, { destination = "benefits" })
                         }
                     }
-                    CustomerNavigation(destination == "saved",
-                        { destination = "explore" }, { destination = "saved" })
+                    CustomerNavigation(listOf("explore", "benefits", "saved", "my").indexOf(destination).coerceAtLeast(0)) { index ->
+                        destination = listOf("explore", "benefits", "saved", "my")[index]
+                        results = false; expanded = false
+                    }
                 }
             }
         }
@@ -96,6 +123,11 @@ fun CustomerPreviewApp() {
             title = {Label("카테고리",20,bold = true)},
             text = {CuisineFilters(category,{category = it})},
             confirmButton = {TextButton(onClick = {showFilters = false}) {Text("적용")}})
+        if (askLogin) AlertDialog(onDismissRequest = { askLogin = false },
+            title = { Label("로그인이 필요해요", 20, bold = true) },
+            text = { Label("마음에 드는 식당을 저장하려면 카카오로 로그인해 주세요.", 14, C.Body) },
+            confirmButton = { TextButton(onClick = { askLogin = false; onLogin() }) { Text("카카오로 로그인") } },
+            dismissButton = { TextButton(onClick = { askLogin = false }) { Text("나중에") } })
     }
 }
 
@@ -135,7 +167,7 @@ private fun CuisineFilters(category: String, onCategory: (String) -> Unit, modif
 
 @Composable
 private fun NearbyRecommendations(item: PreviewRestaurant?, saved: List<String>, toggle: (String) -> Unit,
-    open: (String) -> Unit, results: () -> Unit) {
+    open: (String) -> Unit, results: () -> Unit, neighborhood: String = "연남동", openBenefits: () -> Unit = {}) {
     Column(Modifier.fillMaxWidth().heightIn(min = 376.dp).background(Color.White,
         RoundedCornerShape(topStart = 28.dp,topEnd = 28.dp))) {
         SheetGrip()
@@ -149,13 +181,13 @@ private fun NearbyRecommendations(item: PreviewRestaurant?, saved: List<String>,
                 AssetButton(NearbyAssets.SlidersHorizontal,"주변 식당 필터",22.dp,results)
             }
             if(item != null) RestaurantCard(item,item.id in saved,{toggle(item.id)},{open(item.id)})
-            Row(Modifier.fillMaxWidth().height(64.dp).background(C.LightGreen,RoundedCornerShape(12.dp))
-                .padding(horizontal = 14.dp),verticalAlignment = Alignment.CenterVertically,
+            Row(Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(12.dp)).background(C.LightGreen)
+                .clickable(onClick = openBenefits).padding(horizontal = 14.dp),verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 AssetIcon(NearbyAssets.TicketPercent,25.dp)
                 Column(Modifier.weight(1f)) {
                     Label("맛있는 동네, 반가운 혜택",13,C.DeepGreen,true)
-                    Label("연남동 제휴 식당 12곳의 혜택을 만나보세요",11,C.Green)
+                    Label("$neighborhood 제휴 식당의 혜택을 만나보세요",11,C.Green)
                 }
                 AssetIcon(NearbyAssets.ChevronRight,17.dp)
             }
@@ -212,7 +244,8 @@ private fun ResultsPage(items: List<PreviewRestaurant>, selected: String, saved:
 }
 
 @Composable
-private fun SavedPage(saved: List<String>, toggle: (String) -> Unit, open: (String) -> Unit) {
+private fun SavedPage(saved: List<String>, toggle: (String) -> Unit, open: (String) -> Unit,
+    neighborhood: String = "연남동", onNeighborhood: () -> Unit = {}) {
     var filter by rememberSaveable { mutableStateOf("전체") }
     var collection by rememberSaveable { mutableStateOf<String?>(null) }
     var reverse by rememberSaveable { mutableStateOf(false) }
@@ -221,7 +254,7 @@ private fun SavedPage(saved: List<String>, toggle: (String) -> Unit, open: (Stri
     val items = allSaved.filter { (filter == "전체" || filter == "영업 중" || it.category == filter) &&
         (collection == null || it.collection == collection) }.let { if(reverse) it.reversed() else it }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        BrandHeader(true)
+        BrandHeader(true, neighborhood, onNeighborhood)
         Column(Modifier.fillMaxWidth().height(80.dp).padding(horizontal = 20.dp,vertical = 12.dp)) {
             Label("저장",24,bold = true); Spacer(Modifier.height(3.dp)); Label("다음에 갈 맛집, 한곳에 모아두세요",12,C.Muted)
         }

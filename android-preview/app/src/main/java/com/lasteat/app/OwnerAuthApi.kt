@@ -13,7 +13,20 @@ internal class LastEatTokens(val accessToken: String, val refreshToken: String)
 
 internal class LastEatLogin(val tokens: LastEatTokens, val role: String)
 
-internal class AuthRequestException(val statusCode: Int) : IOException()
+internal class AuthRequestException(val statusCode: Int, val errorCode: String? = null) : IOException()
+
+/** 사장님 등록 요청 본문 (API 명세: POST /owner/registration) */
+internal class OwnerRegistrationRequest(
+    val businessNumber: String,
+    val openDate: String,
+    val representativeName: String,
+    val storeName: String,
+    val category: String,
+    val address: String,
+    val lat: Double,
+    val lng: Double,
+    val phone: String?,
+)
 
 internal class OwnerAuthApi(private val apiRoot: String = LAST_EAT_API_ROOT) {
     suspend fun signIn(kakaoToken: String): LastEatLogin =
@@ -25,6 +38,23 @@ internal class OwnerAuthApi(private val apiRoot: String = LAST_EAT_API_ROOT) {
         request("/auth/refresh", body = JSONObject().put("refreshToken", refreshToken)) { data ->
             data.toTokens()
         }
+
+    /** 손님 계정을 사장님으로 등록. 성공하면 사장님 권한이 담긴 새 토큰을 받습니다. */
+    suspend fun registerOwner(accessToken: String, form: OwnerRegistrationRequest): LastEatTokens =
+        request(
+            "/owner/registration",
+            accessToken = accessToken,
+            body = JSONObject()
+                .put("businessNumber", form.businessNumber)
+                .put("openDate", form.openDate)
+                .put("representativeName", form.representativeName)
+                .put("storeName", form.storeName)
+                .put("category", form.category)
+                .put("address", form.address)
+                .put("lat", form.lat)
+                .put("lng", form.lng)
+                .apply { if (!form.phone.isNullOrBlank()) put("phone", form.phone) },
+        ) { data -> data.toTokens() }
 
     suspend fun role(accessToken: String): String =
         request("/members/me", accessToken = accessToken) { it.getString("role") }
@@ -54,7 +84,7 @@ internal class OwnerAuthApi(private val apiRoot: String = LAST_EAT_API_ROOT) {
             }
 
             val status = connection.responseCode
-            if (status !in 200..299) throw AuthRequestException(status)
+            if (status !in 200..299) throw AuthRequestException(status, connection.errorCode())
             val response = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
             val envelope = JSONObject(response)
             if (!envelope.getBoolean("success")) throw AuthRequestException(status)
@@ -64,6 +94,14 @@ internal class OwnerAuthApi(private val apiRoot: String = LAST_EAT_API_ROOT) {
         } finally {
             connection.disconnect()
         }
+    }
+
+    /** 실패 응답의 error.code 를 읽습니다. (예: BUSINESS_NOT_VERIFIED) */
+    private fun HttpURLConnection.errorCode(): String? = try {
+        errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+            ?.let { JSONObject(it).optJSONObject("error")?.optString("code")?.takeIf(String::isNotBlank) }
+    } catch (_: Exception) {
+        null
     }
 
     private fun JSONObject.toTokens(): LastEatTokens {

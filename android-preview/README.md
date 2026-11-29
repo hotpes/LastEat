@@ -48,3 +48,44 @@ Java 25를 쓰는 경우 Settings → Build Tools → Gradle에서 Gradle JDK를
 상태 표시줄과 시스템 내비게이션은 가짜 시계·아이콘 대신 실제 Android 시스템 UI를 사용합니다.
 기기 높이가 작으면 본문을 스크롤할 수 있고 하단 내비게이션은 고정됩니다.
 SVG 표시는 Apache-2.0 라이선스의 [AndroidSVG](https://bigbadaboom.github.io/androidsvg/) 1.4를 사용합니다.
+
+## 온보딩 · 손님 탭 통합 (MainUi → android-preview)
+
+앱을 켜면 **스플래시 → 역할 선택**부터 시작하고, 온보딩이 끝나면 기존 손님 앱(`CustomerPreviewApp`)이나
+사장님 앱(`OwnerPreviewApp`)으로 이어집니다. 진입점은 `AppRoot.kt`입니다.
+
+```
+스플래시 → 역할 선택
+ ├ 동네 주민: 로그인 선택 ─┬ 카카오 로그인 → (첫 로그인) 약관 ┐
+ │                      └ 둘러보기(비로그인) ──────────────┤
+ │       위치 권한 안내 ─ 허용 → 손님 앱                       ◀┘
+ │                    └ 거부/직접 선택 → 동네 선택 → 손님 앱
+ └ 사장님: 카카오 로그인 ─ 이미 사장님 → 사장님 앱
+                       └ 손님 계정 → 약관 → 가게 정보 → 사업자 인증(국세청)
+                         → POST /owner/registration → 등록 완료 → 사장님 앱
+```
+
+- **카카오 로그인·토큰**: 기존 `OwnerSessionViewModel`을 그대로 씁니다. 손님 계정 토큰을 남겨 두고(`memberTokens`)
+  사장님 등록에 쓰도록 `registerOwner()`, `signOut()`만 추가했습니다.
+- **사장님 등록**: API 명세 `POST /owner/registration`(사업자번호·개업일·대표자·가게 이름·업종·주소·좌표·전화) 연결.
+  국세청 결과 에러 코드별 안내 문구 포함. 성공 시 새 토큰으로 바로 사장님 앱 진입.
+  좌표는 지도 SDK 전까지 동네 대표 좌표를 씁니다 (`OnboardingSamples.approximateLocation`).
+- **손님 앱**: 혜택·이벤트, My 탭을 채우고 하단 탭 4개를 모두 활성화. 상단 동네 버튼 → 동네 선택.
+  비로그인은 저장 대신 로그인 안내, 저장 탭은 로그인 안내 화면.
+- **시연 모드**: `KAKAO_NATIVE_APP_KEY`가 없는 빌드는 서버 없이 같은 흐름을 확인할 수 있습니다.
+  (카카오 버튼 → 로그인된 것으로 처리, 사장님 등록 → 메모리 상태 `DemoOwnerHost`로 사장님 화면 표시)
+- **처음 화면 다시 보기**: My 탭 맨 아래 (시연용, 출시 전 삭제)
+
+| 파일 | 역할 |
+|---|---|
+| `AppRoot.kt` | 화면 단계·뒤로가기, 로그인 결과 연결, 손님/사장님 앱 진입 |
+| `onboarding/CommonOnboarding.kt` | 스플래시, 역할 선택, 약관 |
+| `onboarding/CustomerOnboarding.kt` | 주민 로그인 선택, 카카오, 위치 권한, 동네 선택 |
+| `onboarding/OwnerOnboarding.kt` | 사장님 카카오, 가게 정보, 사업자 인증, 등록 완료 |
+| `onboarding/OnboardingParts.kt`, `OnbBasics.kt`, `OnbIcons.kt` | 공통 부품·일러스트·아이콘 |
+| `onboarding/OnbData.kt` | 동네·업종 데이터, 등록 입력값, 선택값 저장(`AppPrefs`) |
+| `onboarding/DemoOwnerHost.kt` | 시연 모드 사장님 화면 상태 |
+| `ui/customer/CustomerPages.kt` | 혜택·이벤트, My, 비로그인 저장 화면 |
+
+남은 일: 지도 SDK(주소 검색·좌표·현재 위치→동네), 손님 화면 API 연결(가게·할인 공지·저장),
+마감할인·예약 화면, 약관 전문 링크, 시연용 기능 정리.
