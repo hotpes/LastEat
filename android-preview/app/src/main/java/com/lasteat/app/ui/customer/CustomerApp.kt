@@ -40,6 +40,12 @@ fun CustomerPreviewApp(
     var destination by rememberSaveable { mutableStateOf("explore") }
     var askLogin by remember { mutableStateOf(false) }
     var detailId by rememberSaveable { mutableStateOf<String?>(null) }
+    // 마감할인·예약 화면
+    var dealId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var reservationId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var justReserved by rememberSaveable { mutableStateOf(false) }
+    var showReservations by rememberSaveable { mutableStateOf(false) }
+    var benefitTab by rememberSaveable { mutableStateOf("마감할인") }
     var query by rememberSaveable { mutableStateOf("") }
     var category by rememberSaveable { mutableStateOf("전체") }
     var results by rememberSaveable { mutableStateOf(false) }
@@ -60,14 +66,37 @@ fun CustomerPreviewApp(
                 "${item.name} ${item.description} ${item.category} 연남동".contains(term,ignoreCase = true)
             })
     }
-    BackHandler(detailId != null || results) {
-        if (detailId != null) detailId = null else { results = false; expanded = false; query = "" }
+    BackHandler(reservationId != null || dealId != null || showReservations || detailId != null || results) {
+        when {
+            reservationId != null -> { reservationId = null; justReserved = false }
+            dealId != null -> dealId = null
+            showReservations -> showReservations = false
+            detailId != null -> detailId = null
+            else -> { results = false; expanded = false; query = "" }
+        }
     }
     CustomerTheme {
         Column(Modifier.fillMaxSize().background(Color.White).windowInsetsPadding(WindowInsets.systemBars)
             .imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             Column(Modifier.fillMaxSize().widthIn(max = 600.dp)) {
-                if (detailId != null) {
+                if (reservationId != null) {
+                    ReservationDetail(reservationId!!, justReserved) { reservationId = null; justReserved = false }
+                } else if (dealId != null) {
+                    ClosingDealDetail(
+                        dealId = dealId!!,
+                        signedIn = signedIn,
+                        onNeedLogin = { askLogin = true },
+                        onReserved = { id -> reservationId = id; justReserved = true; dealId = null },
+                        onOpenReservation = { id -> reservationId = id; justReserved = false },
+                        onBack = { dealId = null },
+                    )
+                } else if (showReservations) {
+                    MyReservations(
+                        open = { id -> reservationId = id; justReserved = false },
+                        onBack = { showReservations = false },
+                        onBrowseDeals = { showReservations = false; destination = "benefits"; benefitTab = "마감할인" },
+                    )
+                } else if (detailId != null) {
                     val item = PreviewRestaurants.first { it.id == detailId }
                     RestaurantDetail(item, item.id in shownSaved, { toggle(item.id) }, { detailId = null })
                 } else {
@@ -76,10 +105,12 @@ fun CustomerPreviewApp(
                             if (signedIn) SavedPage(shownSaved, toggle, { detailId = it }, neighborhood, onNeighborhoodClick)
                             else GuestSavedPage(neighborhood, onNeighborhoodClick, onLogin)
                         }
-                        else if (destination == "benefits") BenefitsPage(neighborhood, onNeighborhoodClick, { detailId = it })
+                        else if (destination == "benefits") BenefitsPage(neighborhood, onNeighborhoodClick, { detailId = it },
+                            benefitTab, { benefitTab = it }, { dealId = it })
                         else if (destination == "my") MyPage(
                             neighborhood, onNeighborhoodClick, signedIn, nickname, shownSaved.size, onLogin,
                             { destination = "saved" }, ownerMenuTitle, onOwnerClick, onResetOnboarding,
+                            onReservations = { if (signedIn) showReservations = true else askLogin = true },
                         )
                         else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                             if (!results) BrandHeader(location = neighborhood, onLocation = onNeighborhoodClick)
@@ -125,7 +156,7 @@ fun CustomerPreviewApp(
             confirmButton = {TextButton(onClick = {showFilters = false}) {Text("적용")}})
         if (askLogin) AlertDialog(onDismissRequest = { askLogin = false },
             title = { Label("로그인이 필요해요", 20, bold = true) },
-            text = { Label("마음에 드는 식당을 저장하려면 카카오로 로그인해 주세요.", 14, C.Body) },
+            text = { Label("식당 저장과 마감할인 예약은 카카오로 로그인한 뒤 이용할 수 있어요.", 14, C.Body) },
             confirmButton = { TextButton(onClick = { askLogin = false; onLogin() }) { Text("카카오로 로그인") } },
             dismissButton = { TextButton(onClick = { askLogin = false }) { Text("나중에") } })
     }

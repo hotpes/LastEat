@@ -44,7 +44,14 @@ internal val PreviewNotices = listOf(
 // 혜택·이벤트 탭
 // ─────────────────────────────────────────────────────────────
 @Composable
-internal fun BenefitsPage(neighborhood: String, onNeighborhood: () -> Unit, open: (String) -> Unit) {
+internal fun BenefitsPage(
+    neighborhood: String,
+    onNeighborhood: () -> Unit,
+    open: (String) -> Unit,
+    tab: String = "마감할인",
+    onTab: (String) -> Unit = {},
+    openDeal: (Long) -> Unit = {},
+) {
     var filter by rememberSaveable { mutableStateOf("전체") }
     val items = PreviewNotices.filter {
         when (filter) {
@@ -66,6 +73,21 @@ internal fun BenefitsPage(neighborhood: String, onNeighborhood: () -> Unit, open
                 Label("우리 동네 제휴 식당 만나기 →", 11, C.Green, true)
             }
             FigmaImage(NearbyAssets.DishPhoto, "이달의 혜택 식당", Modifier.size(130.dp).clip(RoundedCornerShape(65.dp)), crop = true)
+        }
+        // 마감할인 | 할인 공지 전환
+        Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp).fillMaxWidth().background(C.Section, RoundedCornerShape(12.dp)).padding(4.dp)) {
+            listOf("마감할인", "할인 공지").forEach { label ->
+                val on = tab == label
+                Box(Modifier.weight(1f).height(38.dp).clip(RoundedCornerShape(9.dp)).background(if (on) Color.White else C.Section)
+                    .clickable(role = Role.Tab) { onTab(label) }, Alignment.Center) {
+                    Label(label, 13, if (on) C.Green else C.Muted, on)
+                }
+            }
+        }
+        if (tab == "마감할인") {
+            ClosingDealList(neighborhood, openDeal)
+            Spacer(Modifier.height(24.dp))
+            return@Column
         }
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 24.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -174,6 +196,7 @@ internal fun MyPage(
     ownerMenuTitle: String,
     onOwner: () -> Unit,
     onReset: (() -> Unit)?,
+    onReservations: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val soon: (String) -> Unit = { Toast.makeText(context, "$it 화면은 준비 중이에요", Toast.LENGTH_SHORT).show() }
@@ -203,6 +226,9 @@ internal fun MyPage(
         }
         SectionBreak()
         Label("나의 활동", 12, C.Muted, modifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 4.dp))
+        MenuRow(LastEatIcons.Ticket, "내 예약 (마감할인)", if (signedIn) {
+            ClosingDealRepository.reservations.count { it.status == ReservationStatus.RESERVED }.let { if (it > 0) "수령 대기 ${it}건" else "" }
+        } else "로그인 후 이용", onReservations)
         MenuRow(LastEatIcons.Bookmark, "저장한 식당 · 컬렉션", if (signedIn) "${savedCount}곳" else "로그인 후 이용", onSaved)
         Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp))
             .background(C.LightGreen).clickable(onClick = onOwner).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
