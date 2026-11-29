@@ -15,6 +15,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lasteat.app.onboarding.LastEatIcons
 import com.lasteat.app.ui.customer.CustomerColors as C
 
 @Composable
@@ -38,7 +39,7 @@ internal fun AssetButton(file: String, description: String, size: Dp = 21.dp,
 }
 
 @Composable
-internal fun BrandHeader(saved: Boolean = false) {
+internal fun BrandHeader(saved: Boolean = false, location: String = "연남동", onLocation: () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(32.dp).background(C.Green, RoundedCornerShape(11.dp)), Alignment.Center) {
@@ -46,9 +47,12 @@ internal fun BrandHeader(saved: Boolean = false) {
         }
         Spacer(Modifier.width(8.dp)); Label("LastEat", 21, bold = true)
         Spacer(Modifier.weight(1f))
-        AssetIcon(if (saved) SavedAssets.Icon4 else NearbyAssets.MapPin, 15.dp)
-        Spacer(Modifier.width(4.dp)); Label("연남동", 13, bold = true)
-        Spacer(Modifier.width(4.dp)); AssetIcon(NearbyAssets.ChevronDown, 16.dp)
+        Row(Modifier.clip(RoundedCornerShape(16.dp)).clickable(role = Role.Button, onClickLabel = "동네 변경", onClick = onLocation)
+            .padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            AssetIcon(if (saved) SavedAssets.Icon4 else NearbyAssets.MapPin, 15.dp)
+            Spacer(Modifier.width(4.dp)); Label(location, 13, bold = true)
+            Spacer(Modifier.width(4.dp)); AssetIcon(NearbyAssets.ChevronDown, 16.dp)
+        }
     }
 }
 
@@ -104,21 +108,23 @@ internal fun RestaurantCard(item: PreviewRestaurant, saved: Boolean,
     }
 }
 
+/** 하단 탭 4개. 선택 색을 바꾸기 위해 벡터 아이콘(tint)을 씁니다. */
 @Composable
-internal fun CustomerNavigation(saved: Boolean, onExplore: () -> Unit, onSaved: () -> Unit) {
+internal fun CustomerNavigation(selected: Int, onSelect: (Int) -> Unit) {
     HorizontalDivider(color = C.Line)
     Row(Modifier.fillMaxWidth().height(70.dp).padding(horizontal = 10.dp)) {
         val names = listOf("주변 탐색", "혜택·이벤트", "저장", "My")
-        val icons = if (saved) listOf(SavedAssets.Icon10, SavedAssets.Icon11, SavedAssets.Icon12, SavedAssets.Icon13)
-            else listOf(NearbyAssets.Map, NearbyAssets.Ticket, NearbyAssets.Bookmark1, NearbyAssets.UserRound)
+        val icons = listOf(LastEatIcons.Map, LastEatIcons.Ticket,
+            if (selected == 2) LastEatIcons.BookmarkFilled else LastEatIcons.Bookmark, LastEatIcons.Person)
         names.forEachIndexed { index, name ->
-            val selected = if (saved) index == 2 else index == 0
-            Column(Modifier.weight(1f).fillMaxHeight().clickable(enabled = index == 0 || index == 2,
-                role = Role.Tab, onClick = { if (index == 0) onExplore() else onSaved() }),
+            val isSelected = index == selected
+            Column(Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Tab, onClick = { onSelect(index) }),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                Box(Modifier.size(54.dp, 28.dp).background(if (selected) C.LightGreen else Color.White,
-                    RoundedCornerShape(20.dp)), Alignment.Center) { AssetIcon(icons[index], 21.dp) }
-                Spacer(Modifier.height(3.dp)); Label(name, 10, if (selected) C.Green else C.Muted, selected)
+                Box(Modifier.size(54.dp, 28.dp).background(if (isSelected) C.LightGreen else Color.White,
+                    RoundedCornerShape(20.dp)), Alignment.Center) {
+                    Icon(icons[index], null, Modifier.size(21.dp), tint = if (isSelected) C.Green else C.Muted)
+                }
+                Spacer(Modifier.height(3.dp)); Label(name, 10, if (isSelected) C.Green else C.Muted, isSelected)
             }
         }
     }

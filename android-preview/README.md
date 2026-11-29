@@ -48,3 +48,35 @@ Java 25를 쓰는 경우 Settings → Build Tools → Gradle에서 Gradle JDK를
 상태 표시줄과 시스템 내비게이션은 가짜 시계·아이콘 대신 실제 Android 시스템 UI를 사용합니다.
 기기 높이가 작으면 본문을 스크롤할 수 있고 하단 내비게이션은 고정됩니다.
 SVG 표시는 Apache-2.0 라이선스의 [AndroidSVG](https://bigbadaboom.github.io/androidsvg/) 1.4를 사용합니다.
+
+
+## 온보딩 · 손님 탭 (feat/onboarding-v2)
+
+앱을 켜면 **스플래시 → 역할 선택**부터 시작합니다. 진입점은 `AppRoot.kt`입니다.
+
+```
+스플래시 → 역할 선택
+ ├ 동네 주민: 로그인 선택 ─┬ 카카오 로그인 → (첫 로그인) 약관 ┐
+ │                      └ 둘러보기(비로그인) ──────────────┤
+ │       위치 권한 안내 ─ 허용 → 손님 앱                       ◀┘
+ │                    └ 거부/직접 선택 → 동네 선택 → 손님 앱
+ └ 사장님: OwnerEntryFlow (owner_sprint3 그대로)
+```
+
+- **사장님 쪽은 손대지 않았습니다.** 역할 선택의 '사장님'과 손님 My 탭의 사장님 카드가 `OwnerEntryFlow`를 엽니다.
+- **카카오 로그인**: 손님도 `OwnerSessionViewModel.signIn`을 그대로 쓰고, `hasSession`으로 로그인 상태를 봅니다.
+- **손님 앱**: 혜택·이벤트, My 탭 추가, 하단 탭 4개 활성화, 상단 동네 버튼 → 동네 선택, 비로그인 저장 안내.
+- **지도**: 주변 탐색·검색 결과에 카카오맵(`NeighborhoodMap.kt`, SDK는 owner_sprint3의 2.15.2) + 샘플 식당 마커.
+  키가 없거나 지도를 못 불러오면 기존 Figma 정적 지도로 대체.
+- **현재 위치 → 동네 이름**: `LocationHelper.kt` (Android 기본 LocationManager·Geocoder)
+- **시연용**: 카카오 키가 없으면 손님 로그인은 누르면 로그인된 것으로 처리. My 탭 '처음 화면 다시 보기'. 출시 전 삭제.
+
+| 파일 | 역할 |
+|---|---|
+| `AppRoot.kt` | 화면 단계·뒤로가기, 손님 로그인 연결, 사장님 흐름 진입 |
+| `onboarding/CommonOnboarding.kt` | 스플래시, 역할 선택, 약관 |
+| `onboarding/CustomerOnboarding.kt` | 주민 로그인 선택, 카카오, 위치 권한, 동네 선택 |
+| `onboarding/OnboardingParts.kt`, `OnbBasics.kt`, `OnbIcons.kt` | 공통 부품·일러스트·아이콘 |
+| `onboarding/OnbData.kt`, `LocationHelper.kt` | 동네 데이터·선택값 저장, 현재 위치 |
+| `ui/customer/CustomerPages.kt` | 혜택·이벤트, My, 비로그인 저장 화면 |
+| `ui/customer/NeighborhoodMap.kt` | 손님 지도 (카카오맵 / 정적 지도 대체) |
