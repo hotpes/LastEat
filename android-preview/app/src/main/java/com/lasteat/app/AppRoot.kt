@@ -25,6 +25,7 @@ import com.lasteat.app.onboarding.LocationHelper
 import com.lasteat.app.onboarding.NeighborhoodSelectScreen
 import com.lasteat.app.onboarding.OnbTheme
 import com.lasteat.app.onboarding.OnboardingSamples
+import com.lasteat.app.onboarding.PartnerIntroScreen
 import com.lasteat.app.onboarding.RoleSelectScreen
 import com.lasteat.app.onboarding.SplashScreen
 import com.lasteat.app.onboarding.TermsKind
@@ -38,6 +39,7 @@ import kotlinx.coroutines.launch
 internal enum class AppScreen {
     Splash, RoleSelect,
     CustomerStart, CustomerKakao, CustomerTerms, LocationGuide, Neighborhood,
+    PartnerIntro, // 제휴 소개 (사장님용 랜딩)
     CustomerHome, Owner,
 }
 
@@ -49,7 +51,9 @@ internal enum class AppScreen {
  *   │                      └ 둘러보기(비로그인) ──────────────┤
  *   │       위치 권한 안내 ─ 허용 → 손님 앱(CustomerPreviewApp)  ◀┘
  *   │                    └ 거부/직접 선택 → 동네 선택 → 손님 앱
- *   └ 사장님: OwnerEntryFlow (가게 선택 → 사업자등록증 확인 → 로그인 → 등록 → 사장님 홈)
+ *   └ 사장님: 제휴 소개 → OwnerEntryFlow (가게 선택 → 사업자등록증 확인 → 로그인 → 등록 → 사장님 홈)
+ *
+ * - 랜딩(손님용) = 역할 선택 화면, 제휴(사장님용) = 제휴 소개 화면
  *
  * - 사장님 쪽 화면·등록·세션은 owner_sprint3 의 코드를 그대로 씁니다. 여기서는 진입만 연결합니다.
  * - 카카오 로그인 세션은 OwnerSessionViewModel(hasSession)을 손님 쪽에서도 같이 씁니다.
@@ -119,10 +123,17 @@ internal fun AppRoot(
         }
     }
 
-    /** 사장님 흐름 열기. 역할 선택에서 왔으면 그 위에, 손님 홈에서 왔으면 홈 위에 쌓아 닫으면 돌아감 */
+    /**
+     * 사장님 흐름 열기. 처음이면 제휴 소개부터, 이미 사장님 권한이 있으면 바로 관리(OwnerEntryFlow)로.
+     * 역할 선택이나 손님 홈 위에 쌓아서, 닫으면 원래 화면으로 돌아갑니다.
+     */
     fun openOwner() {
-        prefs.role = AppRole.Owner
-        push(AppScreen.Owner)
+        if (access is OwnerAccess.Granted) {
+            prefs.role = AppRole.Owner
+            push(AppScreen.Owner)
+        } else {
+            push(AppScreen.PartnerIntro)
+        }
     }
 
     // 손님 카카오 로그인 결과 기다리기 (역할과 상관없이 세션만 생기면 로그인 성공)
@@ -216,6 +227,17 @@ internal fun AppRoot(
             )
         }
 
+        // ── 제휴 소개 (사장님용 랜딩) ─────────────────────────────
+        AppScreen.PartnerIntro -> OnbTheme {
+            PartnerIntroScreen(
+                onStart = {
+                    prefs.role = AppRole.Owner
+                    push(AppScreen.Owner)
+                },
+                onBack = ::pop,
+            )
+        }
+
         // ── 사장님 (owner_sprint3) ─────────────────────────────
         AppScreen.Owner -> OwnerEntryFlow(
             selection = storeSelection,
@@ -224,7 +246,7 @@ internal fun AppRoot(
             kakaoConfigured = kakaoConfigured,
             onSignIn = onSignIn,
             onClose = {
-                // 손님 홈에서 열었으면 홈으로, 처음 실행에서 열었으면 역할 선택으로
+                // 제휴 소개를 거쳐 왔으면 소개 화면으로, 바로 열었으면 이전 화면으로, 처음 실행이면 역할 선택으로
                 if (stack.size > 1) pop() else resetTo(AppScreen.RoleSelect)
                 if (AppScreen.CustomerHome in stack) prefs.role = AppRole.Customer
             },

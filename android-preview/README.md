@@ -60,10 +60,13 @@ SVG 표시는 Apache-2.0 라이선스의 [AndroidSVG](https://bigbadaboom.github
  │                      └ 둘러보기(비로그인) ──────────────┤
  │       위치 권한 안내 ─ 허용 → 손님 앱                       ◀┘
  │                    └ 거부/직접 선택 → 동네 선택 → 손님 앱
- └ 사장님: OwnerEntryFlow (owner_sprint3 그대로)
+ └ 사장님: 제휴 소개 → OwnerEntryFlow (owner_sprint3 그대로)
 ```
 
-- **사장님 쪽은 손대지 않았습니다.** 역할 선택의 '사장님'과 손님 My 탭의 사장님 카드가 `OwnerEntryFlow`를 엽니다.
+- **랜딩(손님용)** = 역할 선택 화면, **제휴(사장님용)** = 제휴 소개 화면(`onboarding/PartnerIntro.kt`: 입점 효과 · 등록 3단계 · 할인 공지 예시).
+  이미 사장님 권한이 있으면 제휴 소개를 건너뛰고 바로 관리 화면으로 갑니다.
+
+- **사장님 쪽은 손대지 않았습니다.** 역할 선택의 '사장님'과 손님 My 탭의 사장님 카드가 제휴 소개를 거쳐 `OwnerEntryFlow`를 엽니다.
 - **카카오 로그인**: 손님도 `OwnerSessionViewModel.signIn`을 그대로 쓰고, `hasSession`으로 로그인 상태를 봅니다.
 - **손님 앱**: 혜택·이벤트, My 탭 추가, 하단 탭 4개 활성화, 상단 동네 버튼 → 동네 선택, 비로그인 저장 안내.
 - **지도**: 주변 탐색·검색 결과에 카카오맵(`NeighborhoodMap.kt`, SDK는 owner_sprint3의 2.15.2) + 샘플 식당 마커.
@@ -75,6 +78,7 @@ SVG 표시는 Apache-2.0 라이선스의 [AndroidSVG](https://bigbadaboom.github
 |---|---|
 | `AppRoot.kt` | 화면 단계·뒤로가기, 손님 로그인 연결, 사장님 흐름 진입 |
 | `onboarding/CommonOnboarding.kt` | 스플래시, 역할 선택, 약관 |
+| `onboarding/PartnerIntro.kt` | 제휴 소개 (사장님용 랜딩) |
 | `onboarding/CustomerOnboarding.kt` | 주민 로그인 선택, 카카오, 위치 권한, 동네 선택 |
 | `onboarding/OnboardingParts.kt`, `OnbBasics.kt`, `OnbIcons.kt` | 공통 부품·일러스트·아이콘 |
 | `onboarding/OnbData.kt`, `LocationHelper.kt` | 동네 데이터·선택값 저장, 현재 위치 |
