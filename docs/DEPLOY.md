@@ -29,6 +29,59 @@ curl -k https://localhost/actuator/health
 docker compose -f compose.yaml -f compose.local.yaml down -v   # -v는 DB 데이터까지 지움
 ```
 
+## 로컬 PC 서버를 고정 주소로 공개 (지금 쓰는 방식)
+
+클라우드 서버 대신 팀원 PC 한 대에서 서버를 띄우고, ngrok 무료 고정 도메인으로 앱에 공개한다. 주소가 바뀌지 않으므로 앱 설정·사진 URL을 다시 고칠 필요가 없다.
+같은 ngrok 도메인은 **한 PC에서만** 띄울 수 있다. 서버를 맡는 PC를 바꿀 때는 이전 PC에서 먼저 내린다.
+
+### 준비물
+
+- Docker Desktop (설치 후 실행해 둔다). JDK·Gradle은 필요 없다 (이미지 안에서 빌드)
+- Git
+- 서버 담당자에게 받은 `deploy/.env` (비밀값이 들어 있어 레포에 없다. 카톡 등으로 파일째 받는다)
+  - `.env.example`에 항목 설명이 있다. ngrok 값(`NGROK_AUTHTOKEN`, `NGROK_DOMAIN`, `UPLOAD_PUBLIC_BASE_URL`)이 같으면 앱 주소도 그대로다
+
+### 처음 띄우기
+
+명령은 Git Bash 기준 (PowerShell은 `<` 입력 리다이렉트가 안 된다).
+
+```bash
+git clone https://github.com/hotpes/LastEat.git
+cd LastEat
+git checkout <서버 코드가 있는 브랜치>      # main에 머지되기 전이면 담당자가 알려준 브랜치
+# 받은 .env를 deploy/.env 에 둔다
+cd deploy
+docker compose -f compose.yaml -f compose.local.yaml up -d --build --wait   # 처음엔 빌드로 몇 분 걸림
+curl https://<NGROK_DOMAIN>/actuator/health                                  # {"status":"UP"} 이면 성공
+```
+
+DB는 비어 있는 상태로 시작한다 (테이블은 앱이 시작할 때 Flyway가 만든다). 시연용 가게 데이터를 넣는다.
+
+```bash
+docker exec -i lasteat-mysql-1 sh -c 'mysql -u lasteat -p"$MYSQL_PASSWORD" lasteat' < demo-data.sql
+```
+
+사장님 계정이 필요하면 앱에서 카카오 로그인을 한 번 한 뒤 `owner-setup.sql`을 같은 방식으로 실행한다 (가장 최근 가입 회원을 '상도 한그릇' 사장님으로 연결). 또는 앱의 사장님 등록에서 시연용 통과 값을 쓴다.
+
+### 매일 쓰기
+
+- Docker Desktop만 켜면 앱·DB·터널이 자동으로 다시 뜬다 (`restart: unless-stopped`)
+- 코드가 바뀌면: `git pull` 후 위의 `up -d --build --wait`를 다시 실행 (DB 데이터는 볼륨에 남는다)
+- 로그: `docker logs -f lasteat-app-1`, 터널 상태: `docker logs lasteat-tunnel-1`
+- 내리기: `docker compose -f compose.yaml -f compose.local.yaml down` (**`-v`를 붙이면 DB 데이터가 지워진다**)
+
+### 문제가 생기면
+
+| 증상 | 확인 |
+|:---|:---|
+| `NGROK_... 가 필요합니다` | `deploy/.env` 위치와 값 확인 |
+| 터널 로그에 이미 사용 중(ERR_NGROK_334 등) | 다른 PC에서 같은 도메인이 떠 있음. 그쪽을 `down` |
+| 80/443 포트 사용 중 | 다른 프로그램이 쓰는 중. 앱은 터널이 `app:8080`으로 바로 붙으므로 Caddy만 안 뜨는 건 앱 동작에 상관없음 |
+| 3306 포트 사용 중 | PC에 MySQL이 깔려 있음. `compose.local.yaml`이 3307로 바꿔 둠 |
+
+- 브라우저로 열면 ngrok 경고 페이지가 한 번 뜬다. 앱의 API·사진 요청에는 뜨지 않는다
+- 무료 계정은 트래픽 한도가 있다. 시연·테스트 용도로만 쓴다
+
 ## 오라클 클라우드에 처음 올리기
 
 1. **인스턴스 만들기** (콘솔 > 컴퓨트 > 인스턴스 > 인스턴스 생성)
