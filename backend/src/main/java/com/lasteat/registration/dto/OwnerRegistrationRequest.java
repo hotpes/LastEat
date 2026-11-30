@@ -1,5 +1,6 @@
 package com.lasteat.registration.dto;
 
+import com.lasteat.registration.dto.validation.BusinessInfoRequired;
 import com.lasteat.store.entity.Store;
 import com.lasteat.store.entity.StoreCategory;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -14,14 +15,15 @@ import java.time.LocalDate;
 
 // 사장님 등록 요청. 사업자 정보 3개(번호·개업일자·대표자)는 사업자등록증 OCR 값으로 국세청 진위확인에 쓰고,
 // 나머지는 새 가게 정보다. 가게 이름은 상호와 달라도 된다 (국세청에 보내지 않음).
+// 사업자번호·개업일 필수 검사는 @BusinessInfoRequired (시연용 통과 값이면 비워도 됨)
+@BusinessInfoRequired
 public record OwnerRegistrationRequest(
-		@Schema(description = "사업자등록번호 10자리, - 포함 가능", example = "123-45-67890")
-		@NotBlank(message = "사업자등록번호를 입력해 주세요.")
-		@Pattern(regexp = "^\\s*\\d{3}-?\\d{2}-?\\d{5}\\s*$", message = "사업자등록번호는 숫자 10자리로 입력해 주세요.")
+		@Schema(description = "사업자등록번호 10자리, - 포함 가능", example = "123-45-67890", requiredMode = Schema.RequiredMode.REQUIRED)
+		@Pattern(regexp = "^\\s*(\\d{3}-?\\d{2}-?\\d{5})?\\s*$", message = "사업자등록번호는 숫자 10자리로 입력해 주세요.")
 		String businessNumber,
 
-		@Schema(description = "개업연월일 (사업자등록증의 개업연월일)", example = "2021-03-15", type = "string")
-		@NotNull(message = "개업연월일을 입력해 주세요.")
+		@Schema(description = "개업연월일 (사업자등록증의 개업연월일)", example = "2021-03-15", type = "string",
+				requiredMode = Schema.RequiredMode.REQUIRED)
 		@PastOrPresent(message = "개업연월일이 미래일 수 없습니다.")
 		LocalDate openDate,
 
@@ -63,7 +65,7 @@ public record OwnerRegistrationRequest(
 
 	// 하이픈·공백을 뺀 숫자 10자리
 	public String businessNumberDigits() {
-		return businessNumber.replaceAll("[^0-9]", "");
+		return businessNumber == null ? null : businessNumber.replaceAll("[^0-9]", "");
 	}
 
 }
