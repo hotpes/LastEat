@@ -9,3 +9,15 @@ services:
     # PC에 설치된 MySQL이 3306을 쓰는 경우가 많아서 로컬에서는 3307로 연다
     ports: !override
       - "127.0.0.1:3307:3306"
+
+  # 로컬 PC 서버를 고정 주소(ngrok 무료 고정 도메인)로 공개한다. 앱은 https://<NGROK_DOMAIN>/api/v1 로 붙는다
+  # Docker Desktop을 다시 켜도 같은 주소로 다시 연결된다
+  tunnel:
+    image: ngrok/ngrok:latest
+    restart: unless-stopped
+    command: ["http", "app:8080", "--url=${NGROK_DOMAIN:?deploy/.env에 NGROK_DOMAIN이 필요합니다}"]
+    environment:
+      NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN:?deploy/.env에 NGROK_AUTHTOKEN이 필요합니다}
+    depends_on:
+      app:
+        condition: service_healthy
