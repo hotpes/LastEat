@@ -19,7 +19,8 @@ import com.kakao.sdk.common.model.ClientError
 import com.kakao.sdk.common.model.ClientErrorCause
 import com.kakao.sdk.user.UserApiClient
 import com.lasteat.app.ui.customer.CustomerPreviewApp
-import com.lasteat.app.ui.customer.CustomerTheme
+import com.lasteat.app.ui.role.OnbTheme
+import com.lasteat.app.ui.role.RoleSelectScreen
 import java.io.IOException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -88,28 +89,11 @@ private fun RolePreviewApp(
                 onClose = showRolePicker,
             )
         }
-        null -> CustomerTheme {
-            Surface(Modifier.fillMaxSize()) {
-                Box(Modifier.safeDrawingPadding().fillMaxSize().padding(24.dp), Alignment.Center) {
-                    Column(Modifier.widthIn(max = 360.dp).fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Text("LastEat", style = MaterialTheme.typography.headlineLarge)
-                        Text("어떤 역할로 시작할까요?", style = MaterialTheme.typography.bodyLarge)
-                        Button(onClick = { role = PreviewRole.Customer }, modifier = Modifier.fillMaxWidth()) {
-                            Text("손님으로 시작")
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                ownerSession.enterOwner()
-                                role = PreviewRole.Owner
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text("사장님으로 시작")
-                        }
-                    }
-                }
-            }
+        null -> OnbTheme {
+            RoleSelectScreen(
+                onCustomer = { role = PreviewRole.Customer },
+                onOwner = { ownerSession.enterOwner(); role = PreviewRole.Owner },
+            )
         }
     }
 }

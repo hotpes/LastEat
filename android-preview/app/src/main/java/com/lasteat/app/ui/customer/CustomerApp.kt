@@ -30,8 +30,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lasteat.app.ui.customer.CustomerColors as C
+import kotlinx.coroutines.CancellationException
 
-/** Standalone UI entry point. State is sample-only and can be replaced by an API host later. */
+/** Standalone UI entry point. The map and list share the same nearby API results. */
 @Composable
 fun CustomerPreviewApp() {
     var destination by rememberSaveable { mutableStateOf("explore") }
@@ -41,13 +42,36 @@ fun CustomerPreviewApp() {
     var results by rememberSaveable { mutableStateOf(false) }
     var fraction by rememberSaveable { mutableFloatStateOf(.29f) }
     var target by remember { mutableStateOf<MapTarget?>(null) }
-    var selectedId by rememberSaveable { mutableStateOf("101") }
-    var savedIds by rememberSaveable { mutableStateOf(campusStorePage.content.filter { it.bookmarked }.map { it.id.toString() }) }
+    var selectedId by rememberSaveable { mutableStateOf("") }
+    var savedIds by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    val nearbyApi = remember { NearbyStoreApi() }
+    var restaurants by remember { mutableStateOf(emptyList<PreviewRestaurant>()) }
+    var isLoading by remember { mutableStateOf(true) }
+    var loadFailed by remember { mutableStateOf(false) }
+    var retry by remember { mutableIntStateOf(0) }
+    val center = target
+    LaunchedEffect(center, retry) {
+        isLoading = true
+        loadFailed = false
+        restaurants = emptyList()
+        try {
+            restaurants = nearbyApi.load(center?.lat ?: CampusLat, center?.lng ?: CampusLng)
+            if (restaurants.none { it.id == selectedId }) selectedId = ""
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: java.io.IOException) {
+            loadFailed = true
+        } catch (_: org.json.JSONException) {
+            loadFailed = true
+        } finally {
+            isLoading = false
+        }
+    }
     val toggle: (String) -> Unit = { id -> savedIds = if (id in savedIds) savedIds - id else savedIds + id }
-    val filtered = PreviewRestaurants.filter { item ->
+    val filtered = restaurants.filter { item ->
         item.matchesBenefit(category) &&
             (query.isBlank() || query.trim().split(Regex("\\s+")).all { term ->
-                "${item.name} ${item.description} ${item.category} ${item.benefit} 숭실대".contains(term,ignoreCase = true)
+                "${item.name} ${item.description} ${item.category} ${item.benefit} ${item.offers.joinToString(" ") { it.title }}".contains(term,ignoreCase = true)
             })
     }.map { it.forFilter(category) }
     BackHandler(detailId != null || results) {
@@ -58,11 +82,11 @@ fun CustomerPreviewApp() {
             .imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             Column(Modifier.fillMaxSize().widthIn(max = 600.dp)) {
                 if (detailId != null) {
-                    val item = PreviewRestaurants.firstOrNull { it.id == detailId }
+                    val item = restaurants.firstOrNull { it.id == detailId }
                     if (item == null) LaunchedEffect(detailId) { detailId = null } else RestaurantDetail(item, item.id in savedIds, { toggle(item.id) }, { detailId = null })
                 } else {
                     Box(Modifier.weight(1f)) {
-                        if (destination == "saved") SavedPage(savedIds, toggle, { detailId = it })
+                        if (destination == "saved") SavedPage(restaurants, savedIds, toggle, { detailId = it })
                         else BoxWithConstraints(Modifier.fillMaxSize()) {
                             val heightPx = with(LocalDensity.current) { maxHeight.toPx() }.coerceAtLeast(1f)
                             val gripHeight = 36.dp
@@ -122,8 +146,16 @@ fun CustomerPreviewApp() {
                                     Box(Modifier.size(42.dp, 4.dp).background(C.Line, RoundedCornerShape(2.dp)))
                                 }
                                 if (panelHeight > gripHeight) Column(Modifier.nestedScroll(connection).verticalScroll(listScroll)) {
-                                    ResultsPage(filtered, selectedId, savedIds, toggle, { detailId = it },
-                                        fraction > .5f, { fraction = if (fraction > .5f) .29f else .62f })
+                                    when {
+                                        isLoading -> Text("주변 식당을 불러오는 중이에요.", Modifier.padding(20.dp))
+                                        loadFailed -> Column(Modifier.padding(horizontal = 20.dp)) {
+                                            Text("주변 식당을 불러오지 못했어요.")
+                                            TextButton(onClick = { retry++ }) { Text("다시 시도") }
+                                        }
+                                        else -> ResultsPage(filtered, selectedId, savedIds, toggle, { detailId = it },
+                                            fraction > .5f, { fraction = if (fraction > .5f) .29f else .62f },
+                                            noNearbyStores = restaurants.isEmpty())
+                                    }
                                 }
                             }
                         }
@@ -172,7 +204,7 @@ private fun BenefitFilters(category: String, onCategory: (String) -> Unit, modif
 
 @Composable
 private fun ResultsPage(items: List<PreviewRestaurant>, selected: String, saved: List<String>,
-    toggle: (String) -> Unit, open: (String) -> Unit, expanded: Boolean, expand: () -> Unit) {
+    toggle: (String) -> Unit, open: (String) -> Unit, expanded: Boolean, expand: () -> Unit, noNearbyStores: Boolean) {
     Column(Modifier.fillMaxWidth().background(Color.White,RoundedCornerShape(topStart = 24.dp,topEnd = 24.dp))) {
         Column(Modifier.padding(horizontal = 20.dp),verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
@@ -182,7 +214,8 @@ private fun ResultsPage(items: List<PreviewRestaurant>, selected: String, saved:
             if(items.isEmpty()) Column(Modifier.fillMaxWidth().padding(vertical = 48.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 AssetIcon(NearbyAssets.Search,28.dp); Spacer(Modifier.height(12.dp))
-                Label("검색 결과가 없어요",18,bold = true); Label("다른 검색어나 카테고리를 선택해 보세요",12,C.Muted)
+                Label(if (noNearbyStores) "주변 식당이 없어요" else "검색 결과가 없어요",18,bold = true)
+                if (!noNearbyStores) Label("다른 검색어나 카테고리를 선택해 보세요",12,C.Muted)
             }
             val ordered = items.sortedBy { if(it.id == selected) -1 else it.distance }
             ordered.forEachIndexed { index,item ->
@@ -213,12 +246,12 @@ private fun ResultsPage(items: List<PreviewRestaurant>, selected: String, saved:
 }
 
 @Composable
-private fun SavedPage(saved: List<String>, toggle: (String) -> Unit, open: (String) -> Unit) {
+private fun SavedPage(restaurants: List<PreviewRestaurant>, saved: List<String>, toggle: (String) -> Unit, open: (String) -> Unit) {
     var filter by rememberSaveable { mutableStateOf("전체") }
     var collection by rememberSaveable { mutableStateOf<String?>(null) }
     var reverse by rememberSaveable { mutableStateOf(false) }
     var showCollectionDialog by remember { mutableStateOf(false) }
-    val allSaved = PreviewRestaurants.filter { it.id in saved }
+    val allSaved = restaurants.filter { it.id in saved }
     val items = allSaved.filter { it.matchesBenefit(filter) &&
         (collection == null || it.collection == collection) }.map { it.forFilter(filter) }.let { if(reverse) it.reversed() else it }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {

@@ -81,7 +81,13 @@ internal fun RestaurantCard(item: PreviewRestaurant, saved: Boolean,
     savedScreen: Boolean = false, photo: String = item.photo) {
     Row(modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "${item.name} 상세 보기", onClick = onOpen),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        FigmaImage(photo, "${item.name} 음식 사진", Modifier.size(92.dp).clip(RoundedCornerShape(12.dp)), crop = true)
+        if (item.fromServer) {
+            Box(Modifier.size(92.dp).background(C.LightGreen, RoundedCornerShape(12.dp)), Alignment.Center) {
+                AssetIcon(NearbyAssets.Utensils1, 24.dp)
+            }
+        } else {
+            FigmaImage(photo, "${item.name} 음식 사진", Modifier.size(92.dp).clip(RoundedCornerShape(12.dp)), crop = true)
+        }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Label(item.name, 18, bold = true, modifier = Modifier.weight(1f), maxLines = 1)

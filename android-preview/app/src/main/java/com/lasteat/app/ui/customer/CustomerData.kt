@@ -1,16 +1,17 @@
 package com.lasteat.app.ui.customer
 
-/** UI fixtures only. No API, authentication, location access or persistent storage. */
+/** Data displayed by the customer map and restaurant cards. */
 internal data class PreviewRestaurant(
     val id: String, val name: String, val category: String, val description: String,
     val lat: Double, val lng: Double, val status: String, val distance: Int?, val rating: String, val reviews: Int, val photo: String,
     val benefit: String = "", val offers: List<MarkerOffer> = emptyList(), val kind: BenefitKind? = null, val collection: String = "든든한 한 끼",
+    val fromServer: Boolean = false,
 )
 
 private val categoryLabels = mapOf("KOREAN" to "한식", "WESTERN" to "양식", "JAPANESE" to "일식",
     "CHINESE" to "중식", "CAFE" to "카페", "BAKERY" to "베이커리", "ETC" to "기타")
 
-internal fun StoreSummary.toCard(offers: List<MarkerOffer>): PreviewRestaurant {
+internal fun StoreSummary.toCard(offers: List<MarkerOffer>, fromServer: Boolean = false): PreviewRestaurant {
     val photo = when (category) {
         "CAFE" -> "3d73b.png"
         "WESTERN" -> "b9da0.png"
@@ -22,7 +23,7 @@ internal fun StoreSummary.toCard(offers: List<MarkerOffer>): PreviewRestaurant {
             "BREAK" -> "휴식 중"
             else -> "영업 종료"
         }, distance, "–", 0, photo, offers.firstOrNull()?.title ?: mainBenefit?.title.orEmpty(), offers, offers.firstOrNull()?.kind,
-        if (category == "CAFE") "분위기 좋은 카페" else "든든한 한 끼")
+        if (category == "CAFE") "분위기 좋은 카페" else "든든한 한 끼", fromServer)
 }
 
 internal val PreviewRestaurants = storeCards(campusStorePage.content, campusNotices, campusDeals)

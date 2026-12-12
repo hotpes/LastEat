@@ -1,3 +1,4 @@
+import java.net.URI
 import java.util.Properties
 
 plugins {
@@ -21,6 +22,13 @@ fun mapKey(name: String, fallback: String = "") = providers.gradleProperty(name)
     .orElse(providers.environmentVariable(name)).orNull?.trim()
     ?: mapSettings.getProperty(name, fallback).trim()
 
+val customerApiRoot = mapKey("LAST_EAT_CUSTOMER_API_ROOT", "https://sway-tank-clear.ngrok-free.dev/api/v1")
+val customerApiUri = URI(customerApiRoot)
+require(customerApiUri.scheme == "https" && customerApiUri.host != null &&
+    customerApiUri.userInfo == null && customerApiUri.rawQuery == null &&
+    customerApiUri.rawFragment == null && customerApiUri.path.trimEnd('/') == "/api/v1"
+) { "LAST_EAT_CUSTOMER_API_ROOT must be an HTTPS URL ending in /api/v1." }
+
 android {
     namespace = "com.lasteat.app"
     compileSdk = 36
@@ -33,6 +41,7 @@ android {
             require(value.isEmpty() || value.matches(Regex("[0-9a-fA-F]{32}"))) { "Invalid $name" }
             buildConfigField("String", name, "\"$value\"")
         }
+        buildConfigField("String", "CUSTOMER_API_ROOT", "\"$customerApiRoot\"")
         minSdk = 26
         targetSdk = 36
         versionCode = 1
