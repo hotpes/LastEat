@@ -237,20 +237,6 @@ fun WhiteCard(
     }
 }
 
-/** 작은 초록 칩 (업종, 검토 중 등) */
-@Composable
-fun TagChip(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text,
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onPrimaryContainer,
-        modifier = modifier
-            .clip(MaterialTheme.shapes.extraSmall)
-            .background(OnbColors.Tint)
-            .padding(horizontal = 8.dp, vertical = 4.dp),
-    )
-}
-
 /** 둥근 사각 아이콘 상자 */
 @Composable
 fun IconTile(
@@ -420,9 +406,9 @@ fun SelectField(value: String, options: List<String>, onSelect: (String) -> Unit
 // 일러스트 (이미지 파일 없이 도형으로 그림)
 // ─────────────────────────────────────────────────────────────
 
-/** "동네식당" 가게 그림 */
+/** 가게 일러스트 */
 @Composable
-fun StoreIllustration(modifier: Modifier = Modifier, height: Int = 200) {
+fun StoreIllustration(modifier: Modifier = Modifier, height: Int = 200, signText: String = "동네식당") {
     Box(
         modifier
             .fillMaxWidth()
@@ -440,7 +426,7 @@ fun StoreIllustration(modifier: Modifier = Modifier, height: Int = 200) {
                 Modifier.width(136.dp).height(34.dp).clip(RoundedCornerShape(6.dp)).background(OnbColors.Deep),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("동네식당", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Text(signText, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
             }
             // 차양 (3칸)
             Row(Modifier.width(164.dp).offset(y = (-4).dp), horizontalArrangement = Arrangement.SpaceBetween) {

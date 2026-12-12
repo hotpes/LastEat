@@ -71,8 +71,8 @@ internal val LocalOwnerSubmitting = staticCompositionLocalOf { false }
     var days by rememberSaveable { mutableStateOf(shop.closedDays.toList()) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.weight(1f)) { FormField("영업 시작", opens, { opens = it.take(5) }, placeholder = "예: 11:00") }
-        Box(Modifier.weight(1f)) { FormField("영업 종료", closes, { closes = it.take(5) }, placeholder = "예: 21:00") }
+        Box(Modifier.weight(1f)) { FormField("영업 시작", opens, { opens = it.take(5) }, placeholder = "HH:MM") }
+        Box(Modifier.weight(1f)) { FormField("영업 종료", closes, { closes = it.take(5) }, placeholder = "HH:MM") }
     }
     Text("24시간 형식으로 입력해 주세요. 종료 시간이 더 이르면 다음날까지 영업해요.", style = MaterialTheme.typography.bodySmall, color = Muted, modifier = Modifier.padding(top = 8.dp))
     DayPicker("정기 휴무일", days.toSet()) { days = it.sorted() }
@@ -123,7 +123,7 @@ internal val LocalOwnerSubmitting = staticCompositionLocalOf { false }
         TextButton(choosePhoto, enabled = picker != null && !LocalOwnerSubmitting.current) { Icon(OwnerIcons.AddPhotoAlternate, null, Modifier.size(18.dp)); Text("사진 변경", Modifier.padding(start = 5.dp)) }
     }
     FormField("메뉴 이름", name, { name = it.take(40) })
-    FormField("가격 (원)", price, { price = it.filter(Char::isDigit).take(8) }, numeric = true, placeholder = "예: 15000")
+    FormField("가격 (원)", price, { price = it.filter(Char::isDigit).take(8) }, numeric = true, placeholder = "숫자만 입력")
     FormField("메뉴 설명", description, { description = it.take(150) }, multiline = true)
     FormError(error)
     SaveButton("메뉴 저장") {

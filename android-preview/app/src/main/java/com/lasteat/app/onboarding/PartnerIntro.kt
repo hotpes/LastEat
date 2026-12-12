@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,7 +42,7 @@ fun PartnerIntroScreen(onStart: () -> Unit, onBack: () -> Unit) {
             BottomCaption("이미 등록한 사장님은 다음 화면에서 내 가게 관리로 이동할 수 있어요.")
         },
     ) {
-        StoreIllustration(height = 180)
+        StoreIllustration(height = 180, signText = "LastEat")
 
         // ── 입점 효과 ─────────────────────────────
         SectionHeader("입점하면 이런 점이 좋아요")
@@ -54,32 +53,13 @@ fun PartnerIntroScreen(onStart: () -> Unit, onBack: () -> Unit) {
         // ── 등록 3단계 ─────────────────────────────
         SectionHeader("등록은 3단계면 끝나요")
         WhiteCard {
-            StepRow(1, "우리 가게 찾기", "가게 이름으로 검색하고 카카오 지도에서 위치를 확인해요.")
+            StepRow(1, "우리 가게 찾기", "가게를 검색하거나 지도 중앙에 위치를 맞추고 ‘수동 추가’를 눌러요.")
             HorizontalDivider(Modifier.padding(vertical = Spacing.md), color = OnbColors.Line)
             StepRow(2, "사업자등록증 확인", "등록증 사진을 찍으면 정보를 자동으로 읽고, 국세청에서 바로 확인해요.")
             HorizontalDivider(Modifier.padding(vertical = Spacing.md), color = OnbColors.Line)
             StepRow(3, "카카오 로그인하고 등록 완료", "등록이 끝나면 바로 사장님 홈에서 가게를 꾸밀 수 있어요.")
         }
 
-        // ── 할인 공지 예시 ─────────────────────────────
-        SectionHeader("손님에게 이렇게 보여요")
-        Text("할인 공지 예시", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(Spacing.sm))
-        WhiteCard {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconTile(LastEatIcons.Store, size = 44)
-                Spacer(Modifier.width(Spacing.md))
-                Column(Modifier.weight(1f)) {
-                    Text("우리 가게", style = MaterialTheme.typography.titleSmall)
-                    Text("마감 할인 20%", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
-                }
-                TagChip("공개 중")
-            }
-            HorizontalDivider(Modifier.padding(vertical = Spacing.md), color = OnbColors.Line)
-            NoticeLine("이용 조건", "평일 20:00 이후 · 1만원 이상")
-            Spacer(Modifier.height(4.dp))
-            NoticeLine("유효 기간", "12.01–12.31", emphasize = true)
-        }
         Spacer(Modifier.height(Spacing.lg))
         InfoNote(LastEatIcons.Info, "할인 공지는 사장님 홈에서 언제든 새로 올리거나 수정할 수 있어요.")
     }
@@ -119,17 +99,5 @@ private fun StepRow(number: Int, title: String, description: String) {
             Text(title, style = MaterialTheme.typography.titleSmall)
             Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-    }
-}
-
-@Composable
-private fun NoticeLine(label: String, value: String, emphasize: Boolean = false) {
-    Row {
-        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(64.dp))
-        Text(
-            value,
-            style = if (emphasize) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodySmall,
-            color = if (emphasize) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-        )
     }
 }
