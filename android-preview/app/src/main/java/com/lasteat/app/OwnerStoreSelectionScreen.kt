@@ -56,12 +56,16 @@ internal fun OwnerStoreSelectionScreen(
                 KakaoStoreMap(
                     places = selection.places,
                     selected = selection.selected?.place,
+                    isSubmitting = isSubmitting,
                     onSelect = { if (!isSubmitting) selection.select(it) },
                     onPoiSearch = { name, lat, lng ->
                         if (!isSubmitting) selection.search(name, lat, lng)
                     },
                     onPositionSelect = { lat, lng ->
-                        if (!isSubmitting) selection.selectPosition(lat, lng)
+                        if (!isSubmitting) {
+                            keyboard?.hide()
+                            selection.selectPosition(lat, lng)
+                        }
                     },
                     modifier = Modifier.fillMaxWidth().weight(1f),
                 )
@@ -74,11 +78,11 @@ internal fun OwnerStoreSelectionScreen(
                 if (store == null) {
                     if (!selection.hasSearched) {
                         Text(
-                            "지도에서 가게 위치를 누르거나 이름으로 검색해 주세요.",
+                            "가게를 검색하거나 지도 중앙에 가게 위치를 맞춘 뒤 ‘수동 추가’를 눌러 주세요.",
                             modifier = Modifier.padding(16.dp),
                         )
                     } else if (!selection.isSearching && selection.places.isEmpty() && selection.message == null) {
-                        Text("검색 결과가 없어요. 가게 이름이나 주소를 바꿔 주세요.", Modifier.padding(16.dp))
+                        Text("검색 결과가 없어요. 지도 중앙에 가게 위치를 맞춘 뒤 ‘수동 추가’를 눌러 주세요.", Modifier.padding(16.dp))
                     }
                     LazyColumn(Modifier.fillMaxWidth().heightIn(max = 200.dp)) {
                         items(selection.places, key = { it.id }) { place ->

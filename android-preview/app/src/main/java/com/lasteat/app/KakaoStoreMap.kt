@@ -5,11 +5,15 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,6 +28,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -45,6 +50,7 @@ import com.kakao.vectormap.label.LabelTextBuilder
 internal fun KakaoStoreMap(
     places: List<KakaoPlace>,
     selected: KakaoPlace?,
+    isSubmitting: Boolean,
     onSelect: (KakaoPlace) -> Unit,
     onPoiSearch: (String, Double, Double) -> Unit,
     onPositionSelect: (Double, Double) -> Unit,
@@ -144,6 +150,24 @@ internal fun KakaoStoreMap(
             AndroidView(factory = { view }, modifier = Modifier.fillMaxSize())
             if (map == null && error == null) CircularProgressIndicator(Modifier.align(Alignment.Center))
             val mapError = error
+            if (selected == null && mapError == null) {
+                if (map != null) {
+                    Box(
+                        Modifier.align(Alignment.Center).size(16.dp)
+                            .border(2.dp, ComposeColor.White, CircleShape).padding(2.dp)
+                            .border(3.dp, MaterialTheme.colorScheme.primary, CircleShape),
+                    )
+                }
+                Button(
+                    onClick = {
+                        map?.cameraPosition?.position?.let { center ->
+                            selectPosition(center.latitude, center.longitude)
+                        }
+                    },
+                    enabled = map != null && !isSubmitting,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 16.dp),
+                ) { Text("수동 추가") }
+            }
             if (mapError != null) {
                 Surface(Modifier.align(Alignment.Center).padding(20.dp)) {
                     androidx.compose.foundation.layout.Column(Modifier.padding(16.dp)) {

@@ -117,7 +117,7 @@ internal fun JSONObject.toOwnerReservation(): OwnerReservation {
     return OwnerReservation(
         id = getLong("id"),
         status = OwnerReservationStatus.of(optString("status")),
-        quantity = optInt("quantity", 1),
+        quantity = getInt("quantity"),
         totalPrice = optInt("totalPrice"),
         reservedAt = time("reservedAt"),
         pickedUpAt = time("pickedUpAt"),
@@ -429,19 +429,15 @@ private fun DealCreateSheet(
     onDismiss: () -> Unit,
     onSubmit: (OwnerDealDraft) -> Unit,
 ) {
-    val now = remember { OffsetDateTime.now(SeoulZone).truncatedTo(ChronoUnit.MINUTES) }
-    val defaultEnd = remember {
-        val plus2 = now.plusHours(2)
-        plus2.withMinute(plus2.minute / 10 * 10).format(hhmm)
-    }
     val choices = menus.filter { it.id.toLongOrNull() != null }
-    var menuId by remember { mutableStateOf(choices.firstOrNull()?.id) }
+    var menuId by remember { mutableStateOf<String?>(null) }
     val menu = choices.firstOrNull { it.id == menuId }
-    var sale by remember(menuId) { mutableStateOf(menu?.let { (it.price * 0.7 / 100).toInt() * 100 }?.takeIf { it > 0 }?.toString() ?: "") }
-    var stock by remember { mutableIntStateOf(3) }
+    var sale by remember(menuId) { mutableStateOf("") }
+    var stockText by remember { mutableStateOf("") }
+    val stock = stockText.toIntOrNull()
     var openNow by remember { mutableStateOf(true) }
-    var openText by remember { mutableStateOf(now.plusMinutes(30).withMinute(0).plusHours(1).format(hhmm)) }
-    var endText by remember { mutableStateOf(defaultEnd) }
+    var openText by remember { mutableStateOf("") }
+    var endText by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
 
@@ -463,6 +459,7 @@ private fun DealCreateSheet(
             val salePrice = sale.toIntOrNull()
             OutlinedTextField(
                 value = sale, onValueChange = { sale = it.filter(Char::isDigit).take(7) },
+                enabled = menu != null,
                 modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(12.dp),
                 suffix = { Text("원") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -474,10 +471,23 @@ private fun DealCreateSheet(
             )
 
             Label("수량")
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                OutlinedButton(onClick = { if (stock > 1) stock-- }, contentPadding = PaddingValues(0.dp), modifier = Modifier.size(44.dp)) { Text("−", fontSize = 18.sp) }
-                Text("${stock}개", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 18.dp))
-                OutlinedButton(onClick = { if (stock < 99) stock++ }, contentPadding = PaddingValues(0.dp), modifier = Modifier.size(44.dp)) { Text("+", fontSize = 18.sp) }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedButton(
+                    onClick = { if (stock != null && stock > 1) stockText = (stock - 1).toString() },
+                    enabled = stock != null && stock > 1,
+                    contentPadding = PaddingValues(0.dp), modifier = Modifier.size(44.dp),
+                ) { Text("−", fontSize = 18.sp) }
+                OutlinedTextField(
+                    value = stockText, onValueChange = { stockText = it.filter(Char::isDigit).take(2) },
+                    modifier = Modifier.width(110.dp), singleLine = true, shape = RoundedCornerShape(12.dp),
+                    placeholder = { Text("1~99") }, suffix = { Text("개") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+                OutlinedButton(
+                    onClick = { stockText = ((stock ?: 0) + 1).toString() },
+                    enabled = stock == null || stock < 99,
+                    contentPadding = PaddingValues(0.dp), modifier = Modifier.size(44.dp),
+                ) { Text("+", fontSize = 18.sp) }
             }
 
             Label("노출 시작")
@@ -485,19 +495,20 @@ private fun DealCreateSheet(
                 FilterChip(selected = openNow, onClick = { openNow = true }, label = { Text("지금 바로") })
                 FilterChip(selected = !openNow, onClick = { openNow = false }, label = { Text("시간 정하기") })
                 if (!openNow) OutlinedTextField(openText, { openText = it.take(5) }, Modifier.width(110.dp), singleLine = true,
-                    placeholder = { Text("19:00") }, shape = RoundedCornerShape(12.dp))
+                    placeholder = { Text("HH:MM") }, shape = RoundedCornerShape(12.dp))
             }
 
             Label("수령 마감")
             OutlinedTextField(
                 endText, { endText = it.take(5) }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(12.dp),
-                placeholder = { Text("21:30") },
+                placeholder = { Text("HH:MM") },
                 supportingText = { Text("HH:MM. 지금보다 이른 시각이면 내일로 잡혀요. 노출 시작부터 24시간 이내.") },
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(1L, 2L, 3L).forEach { h ->
-                    AssistChip(onClick = {
-                        val base = if (openNow) OffsetDateTime.now(SeoulZone) else nextClock(openText, OffsetDateTime.now(SeoulZone)) ?: OffsetDateTime.now(SeoulZone)
+                    AssistChip(enabled = openNow || nextClock(openText, OffsetDateTime.now(SeoulZone)) != null, onClick = {
+                        val now = OffsetDateTime.now(SeoulZone)
+                        val base = if (openNow) now else nextClock(openText, now) ?: return@AssistChip
                         endText = base.plusHours(h).format(hhmm)
                     }, label = { Text("+${h}시간") })
                 }
@@ -516,12 +527,13 @@ private fun DealCreateSheet(
                         id == null || menu == null -> "메뉴를 골라 주세요."
                         salePrice == null -> "할인가를 숫자로 입력해 주세요."
                         salePrice >= menu.price -> "할인가는 정가(${menu.price.won()})보다 낮아야 해요."
+                        stock == null || stock !in 1..99 -> "수량을 1~99개로 입력해 주세요."
                         openAt == null -> "노출 시작 시각을 HH:MM 형식으로 입력해 주세요."
                         endAt == null -> "수령 마감 시각을 HH:MM 형식으로 입력해 주세요."
                         Duration.between(openAt, endAt) > Duration.ofHours(24) -> "수령 마감은 노출 시작부터 24시간 이내로 정해 주세요."
                         else -> null
                     }
-                    if (error == null) onSubmit(OwnerDealDraft(id!!, salePrice!!, stock, openAt!!, endAt!!))
+                    if (error == null) onSubmit(OwnerDealDraft(id!!, salePrice!!, stock!!, openAt!!, endAt!!))
                 },
                 enabled = !busy && choices.isNotEmpty(),
                 modifier = Modifier.fillMaxWidth().padding(top = 20.dp).heightIn(min = 52.dp),
