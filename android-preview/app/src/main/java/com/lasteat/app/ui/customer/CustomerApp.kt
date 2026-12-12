@@ -252,12 +252,32 @@ fun CustomerPreviewApp(
                                 }
                             }
                         }
+                        CustomerNavigation(destination == "saved",
+                            { destination = "explore" }, { destination = "saved" })
                     }
                     CustomerNavigation(listOf("explore", "benefits", "saved", "my").indexOf(destination).coerceAtLeast(0)) { index ->
                         destination = listOf("explore", "benefits", "saved", "my")[index]
                         results = false
                     }
                 }
+            }
+            val editing = restaurant(editingId)
+            if (editing != null || creatingList) {
+                val current = library.entries.find { it.restaurant.id == editing?.id }?.listName
+                SavedListSheet(library, editing?.name, current,
+                    dismiss = { editingId = null; creatingList = false },
+                    confirm = { name ->
+                        if (editing == null) {
+                            updateLibrary(library.copy(names = library.names + name))
+                            selectedList = name
+                        } else updateLibrary(library.save(editing, name))
+                        editingId = null
+                        creatingList = false
+                    },
+                    remove = {
+                        updateLibrary(library.copy(entries = library.entries.filterNot { it.restaurant.id == editing?.id }))
+                        editingId = null
+                    })
             }
         }
         if (askLogin) AlertDialog(onDismissRequest = { askLogin = false },
@@ -349,7 +369,6 @@ private fun ResultsPage(items: List<PreviewRestaurant>, selected: String, saved:
 private fun SavedPage(restaurants: List<PreviewRestaurant>, saved: List<String>, toggle: (String) -> Unit, open: (String) -> Unit,
     neighborhood: String = "숭실대", onNeighborhood: () -> Unit = {}) {
     var filter by rememberSaveable { mutableStateOf("전체") }
-    var collection by rememberSaveable { mutableStateOf<String?>(null) }
     var reverse by rememberSaveable { mutableStateOf(false) }
     var showCollectionDialog by remember { mutableStateOf(false) }
     val allSaved = restaurants.filter { it.id in saved }
@@ -362,23 +381,13 @@ private fun SavedPage(restaurants: List<PreviewRestaurant>, saved: List<String>,
         }
         Column(Modifier.fillMaxWidth().height(120.dp).padding(horizontal = 20.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth().height(20.dp),verticalAlignment = Alignment.CenterVertically) {
-                Label("내 컬렉션",14,bold = true); Label(" 2",14,C.Green,true); Spacer(Modifier.weight(1f))
-                Row(Modifier.clickable { showCollectionDialog = true },verticalAlignment = Alignment.CenterVertically) {
-                    AssetIcon(SavedAssets.Plus,14.dp); Label(" 새 컬렉션",12,C.Green,true)
-                }
+                Label("내 목록",14,bold = true); Label(" ${library.names.size}",14,C.Green,true); Spacer(Modifier.weight(1f))
+                Text("＋ 새 목록", Modifier.clickable(onClick = create), color = C.Green)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                listOf("든든한 한 끼","분위기 좋은 카페").forEachIndexed { index,title ->
-                    Row(Modifier.weight(1f).height(72.dp).clip(RoundedCornerShape(12.dp))
-                        .background(if(collection == title) C.LightGreen else C.Section)
-                        .clickable { collection = if(collection == title) null else title }.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Box(Modifier.size(32.dp,36.dp).background(C.LightGreen,RoundedCornerShape(8.dp)),Alignment.Center) {
-                            AssetIcon(if(index == 0) SavedAssets.Icon6 else SavedAssets.Coffee,19.dp)
-                        }
-                        Column { Label(title,13,bold = true,maxLines = 1)
-                            Label("식당 ${allSaved.count { it.collection == title }}곳",11,C.Muted) }
-                    }
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChipUi("모든 목록", selected == null, { select(null) })
+                library.names.forEach { title ->
+                    FilterChipUi("$title (${library.entries.count { it.listName == title }})", selected == title, { select(title) })
                 }
             }
         }
@@ -402,13 +411,9 @@ private fun SavedPage(restaurants: List<PreviewRestaurant>, saved: List<String>,
                 Label("아직 저장한 식당이 없어요",18,bold = true); Label("마음에 드는 식당의 저장 아이콘을 눌러보세요",12,C.Muted)
             }
             items.forEach { item ->
-                RestaurantCard(item,true,{toggle(item.id)},{open(item.id)},Modifier.height(124.dp),true)
+                RestaurantCard(item,true,{toggle(item.id)},{open(item.id)},Modifier.height(124.dp),true, listName = membership[item.id])
                 HorizontalDivider(color = C.Line)
             }
         }
     }
-    if(showCollectionDialog) AlertDialog(onDismissRequest = {showCollectionDialog = false},
-        title = {Label("내 컬렉션",20,bold = true)},
-        text = {Label("식당을 저장하고 컬렉션별로 모아보세요.",14,C.Body)},
-        confirmButton = {TextButton(onClick = {showCollectionDialog = false}) {Text("확인")}})
 }

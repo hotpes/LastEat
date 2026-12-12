@@ -82,7 +82,7 @@ internal fun BadgeUi(text: String) {
 @Composable
 internal fun RestaurantCard(item: PreviewRestaurant, saved: Boolean,
     onSave: () -> Unit, onOpen: () -> Unit, modifier: Modifier = Modifier,
-    savedScreen: Boolean = false, photo: String = item.photo) {
+    savedScreen: Boolean = false, photo: String = item.photo, listName: String? = null) {
     Row(modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "${item.name} 상세 보기", onClick = onOpen),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         if (item.fromServer) {
@@ -96,9 +96,9 @@ internal fun RestaurantCard(item: PreviewRestaurant, saved: Boolean,
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Label(item.name, 18, bold = true, modifier = Modifier.weight(1f), maxLines = 1)
                 Box(Modifier.size(28.dp).clickable(role = Role.Checkbox,
-                    onClickLabel = if (saved) "${item.name} 저장 해제" else "${item.name} 저장", onClick = onSave), Alignment.Center) {
+                    onClickLabel = if (saved) "${item.name} 저장 목록 변경" else "${item.name} 저장", onClick = onSave), Alignment.Center) {
                     AssetIcon(if (saved) SavedAssets.Icon8 else NearbyAssets.Bookmark, 19.dp,
-                        if (saved) "${item.name} 저장 해제" else "${item.name} 저장")
+                        if (saved) "${item.name} 저장 목록 변경" else "${item.name} 저장")
                 }
             }
             Label("${item.category} · ${item.description} · ${item.distanceText}", 12, C.Muted, maxLines = 1)
