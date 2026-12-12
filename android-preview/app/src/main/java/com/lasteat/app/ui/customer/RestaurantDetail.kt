@@ -16,6 +16,22 @@ import com.lasteat.app.ui.customer.CustomerColors as C
 @Composable
 internal fun ColumnScope.RestaurantDetail(item: PreviewRestaurant, saved: Boolean,
     toggle: () -> Unit, back: () -> Unit) {
+    if (item.fromServer) {
+        Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            AssetButton(DetailAssets.ArrowLeft, "상세 닫기", 22.dp, back)
+            Spacer(Modifier.weight(1f))
+            AssetButton(if (saved) SavedAssets.Icon8 else DetailAssets.Bookmark,
+                if (saved) "식당 저장 목록 변경" else "식당 저장", 21.dp, toggle)
+        }
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Label(item.name, 26, bold = true)
+            Label("${item.category} · ${item.status} · ${item.distanceText}", 13, C.Body)
+            if (item.description.isNotBlank()) Label(item.description, 16, C.Ink)
+            item.offers.forEach { offer -> BadgeUi(offer.title) }
+        }
+        return
+    }
     var tab by rememberSaveable(item.id) { mutableStateOf(0) }
     var action by remember { mutableStateOf<String?>(null) }
     Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 12.dp),verticalAlignment = Alignment.CenterVertically) {
