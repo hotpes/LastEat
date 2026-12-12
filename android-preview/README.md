@@ -48,3 +48,24 @@ Java 25를 쓰는 경우 Settings → Build Tools → Gradle에서 Gradle JDK를
 상태 표시줄과 시스템 내비게이션은 가짜 시계·아이콘 대신 실제 Android 시스템 UI를 사용합니다.
 기기 높이가 작으면 본문을 스크롤할 수 있고 하단 내비게이션은 고정됩니다.
 SVG 표시는 Apache-2.0 라이선스의 [AndroidSVG](https://bigbadaboom.github.io/androidsvg/) 1.4를 사용합니다.
+
+## 온보딩 · 제휴 · 마감할인 예약 (feat/onboarding-v3, 김보성)
+
+`main` + `chore/sprint-4`(서버) + `owner_sprint3`(사장님 등록) + `feat/customer-map-integration`(손님 지도) 위에 얹은 브랜치입니다.
+
+```
+스플래시 → 역할 선택(손님용 랜딩)
+ ├ 동네 주민: 카카오 로그인/둘러보기 → 약관 → 위치 권한/동네 선택 → 손님 앱(김우중 지도·주변 식당)
+ └ 사장님: 제휴 소개(사장님용 랜딩) → OwnerEntryFlow(유선권: 가게 선택 → 사업자등록증 → 등록)
+```
+
+| 담당 | 내용 |
+|---|---|
+| 김우중 | 손님 지도, 현재 위치 버튼, 주변 식당·할인 정보 서버 연결 (`NearbyStoreApi`) — 그대로 사용 |
+| 유선권 | 사장님 가게 선택·OCR·등록 (`OwnerEntryFlow`) — 그대로 사용 |
+| 김보성 | 온보딩(`onboarding/`), 제휴 소개, 혜택·이벤트/My 탭, 마감할인 목록·예약·수령·내 예약, 하단 탭 4개 |
+
+- 역할 선택 화면은 `onboarding/CommonOnboarding.kt` 하나로 통일 (`ui/role/RoleSelectScreen.kt` 삭제, 같은 디자인)
+- 내 카카오맵(`NeighborhoodMap.kt`)은 빼고 김우중 님 지도를 사용. 온보딩에서 고른 동네 좌표로 지도가 시작합니다
+- 혜택 탭 '할인 공지'는 김우중 님 서버 데이터(식당별 혜택)로 표시
+- 마감할인 목록·예약은 아직 시연 데이터(`ClosingDealRepository`, 숭실대 앞 가게). 다음 단계에서 `/closing-deals`, `/reservations` API로 교체

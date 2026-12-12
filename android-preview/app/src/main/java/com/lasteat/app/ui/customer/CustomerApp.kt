@@ -32,16 +32,42 @@ import androidx.compose.ui.unit.sp
 import com.lasteat.app.ui.customer.CustomerColors as C
 import kotlinx.coroutines.CancellationException
 
-/** Standalone UI entry point. The map and list share the same nearby API results. */
+/**
+ * 손님 앱. 지도와 목록은 같은 주변 식당 API 결과를 씁니다. (김우중)
+ * 동네·로그인·사장님 이동·혜택/My 탭·마감할인 예약은 온보딩(AppRoot)에서 이어집니다. (김보성)
+ * 매개변수는 모두 기본값이 있어 단독 실행도 됩니다.
+ */
 @Composable
-fun CustomerPreviewApp() {
+fun CustomerPreviewApp(
+    neighborhood: String = "숭실대",
+    startLat: Double = CampusLat,
+    startLng: Double = CampusLng,
+    signedIn: Boolean = true,
+    nickname: String = "",
+    onNeighborhoodClick: () -> Unit = {},
+    onLogin: () -> Unit = {},
+    ownerMenuTitle: String = "우리 식당 등록하기",
+    onOwnerClick: () -> Unit = {},
+    onResetOnboarding: (() -> Unit)? = null,
+) {
     var destination by rememberSaveable { mutableStateOf("explore") }
+    var askLogin by remember { mutableStateOf(false) }
+    // 마감할인·예약 화면
+    var dealId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var reservationId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var justReserved by rememberSaveable { mutableStateOf(false) }
+    var showReservations by rememberSaveable { mutableStateOf(false) }
+    var benefitTab by rememberSaveable { mutableStateOf("마감할인") }
     var detailId by rememberSaveable { mutableStateOf<String?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
     var category by rememberSaveable { mutableStateOf("전체") }
     var results by rememberSaveable { mutableStateOf(false) }
     var fraction by rememberSaveable { mutableFloatStateOf(.29f) }
-    var target by remember { mutableStateOf<MapTarget?>(null) }
+    var target by remember(startLat, startLng) {
+        mutableStateOf<MapTarget?>(
+            if (startLat == CampusLat && startLng == CampusLng) null else MapTarget(startLat, startLng, 0L),
+        )
+    }
     var selectedId by rememberSaveable { mutableStateOf("") }
     var savedIds by rememberSaveable { mutableStateOf(emptyList<String>()) }
     val nearbyApi = remember { NearbyStoreApi() }
@@ -67,26 +93,62 @@ fun CustomerPreviewApp() {
             isLoading = false
         }
     }
-    val toggle: (String) -> Unit = { id -> savedIds = if (id in savedIds) savedIds - id else savedIds + id }
+    val toggle: (String) -> Unit = { id ->
+        if (!signedIn) askLogin = true // 비로그인은 저장 대신 로그인 안내
+        else savedIds = if (id in savedIds) savedIds - id else savedIds + id
+    }
     val filtered = restaurants.filter { item ->
         item.matchesBenefit(category) &&
             (query.isBlank() || query.trim().split(Regex("\\s+")).all { term ->
                 "${item.name} ${item.description} ${item.category} ${item.benefit} ${item.offers.joinToString(" ") { it.title }}".contains(term,ignoreCase = true)
             })
     }.map { it.forFilter(category) }
-    BackHandler(detailId != null || results) {
-        if (detailId != null) detailId = null else { results = false; fraction = .29f; query = "" }
+    BackHandler(reservationId != null || dealId != null || showReservations || detailId != null || results) {
+        when {
+            reservationId != null -> { reservationId = null; justReserved = false }
+            dealId != null -> dealId = null
+            showReservations -> showReservations = false
+            detailId != null -> detailId = null
+            else -> { results = false; fraction = .29f; query = "" }
+        }
     }
     CustomerTheme {
         Column(Modifier.fillMaxSize().background(Color.White).windowInsetsPadding(WindowInsets.systemBars)
             .imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             Column(Modifier.fillMaxSize().widthIn(max = 600.dp)) {
-                if (detailId != null) {
+                if (reservationId != null) {
+                    ReservationDetail(reservationId!!, justReserved) { reservationId = null; justReserved = false }
+                } else if (dealId != null) {
+                    ClosingDealDetail(
+                        dealId = dealId!!,
+                        signedIn = signedIn,
+                        onNeedLogin = { askLogin = true },
+                        onReserved = { id -> reservationId = id; justReserved = true; dealId = null },
+                        onOpenReservation = { id -> reservationId = id; justReserved = false },
+                        onBack = { dealId = null },
+                    )
+                } else if (showReservations) {
+                    MyReservations(
+                        open = { id -> reservationId = id; justReserved = false },
+                        onBack = { showReservations = false },
+                        onBrowseDeals = { showReservations = false; destination = "benefits"; benefitTab = "마감할인" },
+                    )
+                } else if (detailId != null) {
                     val item = restaurants.firstOrNull { it.id == detailId }
                     if (item == null) LaunchedEffect(detailId) { detailId = null } else RestaurantDetail(item, item.id in savedIds, { toggle(item.id) }, { detailId = null })
                 } else {
                     Box(Modifier.weight(1f)) {
-                        if (destination == "saved") SavedPage(restaurants, savedIds, toggle, { detailId = it })
+                        if (destination == "saved") {
+                            if (signedIn) SavedPage(restaurants, savedIds, toggle, { detailId = it }, neighborhood, onNeighborhoodClick)
+                            else GuestSavedPage(neighborhood, onNeighborhoodClick, onLogin)
+                        }
+                        else if (destination == "benefits") BenefitsPage(neighborhood, onNeighborhoodClick, restaurants,
+                            { detailId = it }, benefitTab, { benefitTab = it }, { dealId = it })
+                        else if (destination == "my") MyPage(
+                            neighborhood, onNeighborhoodClick, signedIn, nickname, savedIds.size, onLogin,
+                            { destination = "saved" }, ownerMenuTitle, onOwnerClick, onResetOnboarding,
+                            onReservations = { if (signedIn) showReservations = true else askLogin = true },
+                        )
                         else BoxWithConstraints(Modifier.fillMaxSize()) {
                             val heightPx = with(LocalDensity.current) { maxHeight.toPx() }.coerceAtLeast(1f)
                             val gripHeight = 36.dp
@@ -160,11 +222,18 @@ fun CustomerPreviewApp() {
                             }
                         }
                     }
-                    CustomerNavigation(destination == "saved",
-                        { destination = "explore" }, { destination = "saved" })
+                    CustomerNavigation(listOf("explore", "benefits", "saved", "my").indexOf(destination).coerceAtLeast(0)) { index ->
+                        destination = listOf("explore", "benefits", "saved", "my")[index]
+                        results = false
+                    }
                 }
             }
         }
+        if (askLogin) AlertDialog(onDismissRequest = { askLogin = false },
+            title = { Label("로그인이 필요해요", 20, bold = true) },
+            text = { Label("식당 저장과 마감할인 예약은 카카오로 로그인한 뒤 이용할 수 있어요.", 14, C.Body) },
+            confirmButton = { TextButton(onClick = { askLogin = false; onLogin() }) { Text("카카오로 로그인") } },
+            dismissButton = { TextButton(onClick = { askLogin = false }) { Text("나중에") } })
     }
 }
 
@@ -246,7 +315,8 @@ private fun ResultsPage(items: List<PreviewRestaurant>, selected: String, saved:
 }
 
 @Composable
-private fun SavedPage(restaurants: List<PreviewRestaurant>, saved: List<String>, toggle: (String) -> Unit, open: (String) -> Unit) {
+private fun SavedPage(restaurants: List<PreviewRestaurant>, saved: List<String>, toggle: (String) -> Unit, open: (String) -> Unit,
+    neighborhood: String = "숭실대", onNeighborhood: () -> Unit = {}) {
     var filter by rememberSaveable { mutableStateOf("전체") }
     var collection by rememberSaveable { mutableStateOf<String?>(null) }
     var reverse by rememberSaveable { mutableStateOf(false) }
@@ -255,7 +325,7 @@ private fun SavedPage(restaurants: List<PreviewRestaurant>, saved: List<String>,
     val items = allSaved.filter { it.matchesBenefit(filter) &&
         (collection == null || it.collection == collection) }.map { it.forFilter(filter) }.let { if(reverse) it.reversed() else it }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        BrandHeader(true)
+        BrandHeader(true, neighborhood, onNeighborhood)
         Column(Modifier.fillMaxWidth().height(80.dp).padding(horizontal = 20.dp,vertical = 12.dp)) {
             Label("저장",24,bold = true); Spacer(Modifier.height(3.dp)); Label("다음에 갈 맛집, 한곳에 모아두세요",12,C.Muted)
         }
