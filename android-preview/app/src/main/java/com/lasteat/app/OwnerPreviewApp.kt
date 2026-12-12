@@ -127,5 +127,43 @@ private fun OwnerServerHost(
         }
     }
 
-    OwnerScreen(state = state, onAction = onAction, snackbarHostState = snackbar, onClose = onClose)
+    // 사진: 고르면 바로 업로드하고 편집 중인 칸에 URL 을 넣음. 저장 버튼을 눌러야 가게·메뉴에 반영
+    val pickImage = rememberOwnerPhotoPicker(
+        upload = { bytes, purpose -> writeApi.uploadImage(accessToken, bytes, purpose) },
+        launch = { block -> scope.launch { block() } },
+        onUploading = { uploading -> state = state.copy(isSubmitting = uploading, result = null) },
+        onError = { error ->
+            val message = when (error) {
+                is OwnerReadException -> if (onAccessError(error)) null else error.message
+                is IOException -> error.message?.takeIf { it.any { c -> c in '가'..'힣' } } ?: "사진을 올리지 못했어요. 연결을 확인해 주세요."
+                else -> "사진을 올리지 못했어요."
+            }
+            message?.let { state = state.copy(result = OwnerResult(UUID.randomUUID().toString(), false, it)) }
+        },
+    )
+
+    var showDeals by remember(accessToken) { mutableStateOf(false) }
+    if (showDeals) {
+        OwnerClosingDealHost(
+            accessToken = accessToken,
+            menus = state.menus,
+            resolveStoreId = {
+                storeId ?: writeApi.firstStoreId(accessToken)?.also { storeId = it }
+                    ?: throw OwnerReadException(null, null, "내 가게를 찾지 못했어요. 가게 등록을 먼저 해 주세요.")
+            },
+            onAccessError = onAccessError,
+            onBack = { showDeals = false },
+        )
+        return
+    }
+
+    OwnerScreen(
+        state = state,
+        onAction = onAction,
+        imageContent = ownerRemoteImage,
+        onPickImage = pickImage,
+        snackbarHostState = snackbar,
+        onClose = onClose,
+        onClosingDeals = { showDeals = true },
+    )
 }

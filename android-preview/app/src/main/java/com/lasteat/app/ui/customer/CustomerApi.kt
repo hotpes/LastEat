@@ -140,7 +140,7 @@ internal class CustomerApi(
 private val categoryNames = mapOf("KOREAN" to "한식", "WESTERN" to "양식", "JAPANESE" to "일식",
     "CHINESE" to "중식", "CAFE" to "카페", "BAKERY" to "베이커리", "ETC" to "기타")
 
-/** 서버 사진은 이미지 로더 연결 전이라, 업종에 맞는 앱 안 사진을 대신 씀 */
+/** 메뉴 사진이 없을 때 쓰는 업종별 기본 사진 */
 private fun photoFor(category: String) = when (category) {
     "CAFE", "BAKERY" -> "3d73b.png"
     "WESTERN" -> "b9da0.png"
@@ -166,7 +166,7 @@ private fun JSONObject.toDeal(): ClosingDeal {
         distance = if (store.isNull("distance")) 0 else store.getInt("distance"),
         menuName = menu.getString("name"),
         menuDescription = menu.text("description"),
-        photo = photoFor(category),
+        photo = menu.text("imageUrl").takeIf { it.startsWith("http") } ?: photoFor(category),
         originalPrice = getInt("originalPrice"),
         salePrice = getInt("salePrice"),
         stock = getInt("stock"),

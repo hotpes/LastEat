@@ -128,12 +128,8 @@ internal object ClosingDealRepository {
             "a3f8d.png", 10000, 6000, 0, start + 40 * Minute),
     )
 
-    val reservations = mutableStateListOf(
-        // 지난 예약 예시 (어제 수령 완료)
-        Reservation(105, 40, "[테스트] 소금구이 정식", 8000, 1, start - 26 * 60 * Minute, start - 24 * 60 * Minute,
-            ReservationStatus.PICKED_UP, "불타는소금구이 상도동점", "서울 동작구 상도로58길 2", "",
-            pickedUpAt = start - 25 * 60 * Minute),
-    )
+    /** 내 예약. 서버에서 불러옴 (서버 연결 전에는 이 기기에서 한 예시 예약만) */
+    val reservations = mutableStateListOf<Reservation>()
 
     // ── 서버 ─────────────────────────────
     /** 주변 마감할인 목록. 실패하면 시연 데이터 유지 */

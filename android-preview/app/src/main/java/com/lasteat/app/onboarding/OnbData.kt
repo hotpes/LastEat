@@ -37,7 +37,7 @@ object OnboardingSamples {
 
 /**
  * 처음 실행 선택값 (SharedPreferences, 추가 라이브러리 없음).
- * 로그인 토큰은 기존 OwnerSessionViewModel 이 메모리에 들고 있으므로 여기에는 저장하지 않습니다.
+ * 로그인 토큰은 여기 말고 TokenStore(OwnerSessionViewModel 이 사용)에 따로 저장합니다.
  */
 class AppPrefs(context: Context) {
     private val prefs = context.getSharedPreferences("lasteat_onboarding", Context.MODE_PRIVATE)

@@ -31,6 +31,7 @@ fun OwnerScreen(
     onPickImage: OwnerPickImage? = null,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     onClose: (() -> Unit)? = null,
+    onClosingDeals: (() -> Unit)? = null,
 ) {
     OwnerTheme {
         CompositionLocalProvider(
@@ -38,14 +39,14 @@ fun OwnerScreen(
             LocalOwnerPickImage provides onPickImage,
             LocalOwnerSubmitting provides state.isSubmitting,
         ) {
-            OwnerScreenContent(state, onAction, snackbarHostState, onClose)
+            OwnerScreenContent(state, onAction, snackbarHostState, onClose, onClosingDeals)
         }
     }
 }
 
 /** UI-only entry point: data in, typed intents out. No persistence or API calls. */
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable private fun OwnerScreenContent(state: OwnerState, onAction: (OwnerAction) -> Unit, snackbarHostState: SnackbarHostState, onClose: (() -> Unit)?) {
+@Composable private fun OwnerScreenContent(state: OwnerState, onAction: (OwnerAction) -> Unit, snackbarHostState: SnackbarHostState, onClose: (() -> Unit)?, onClosingDeals: (() -> Unit)? = null) {
     var panel by rememberSaveable { mutableStateOf(OwnerPanel.NONE) }
     var editingNotice by rememberSaveable { mutableStateOf<String?>(null) }
     val open: (OwnerPanel) -> Unit = { target ->
@@ -90,6 +91,7 @@ fun OwnerScreen(
                 onNoticeVisibility = { id, published -> onAction(OwnerAction.SetNoticePublished(id, published)) },
                 onNoticeDelete = { onAction(OwnerAction.DeleteNotice(it)) },
                 modifier = Modifier.widthIn(max = 560.dp),
+                onClosingDeals = onClosingDeals,
             )
         }
     }

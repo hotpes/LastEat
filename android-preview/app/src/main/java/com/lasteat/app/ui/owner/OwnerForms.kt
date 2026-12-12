@@ -38,7 +38,7 @@ internal val LocalOwnerSubmitting = staticCompositionLocalOf { false }
     var photo by rememberSaveable { mutableStateOf(shop.photoUrl) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     val picker = LocalOwnerPickImage.current
-    val choosePhoto: () -> Unit = { picker?.invoke(photo) { photo = it } }
+    val choosePhoto: () -> Unit = { picker?.invoke(OwnerPhotoPurpose.STORE, photo) { photo = it } }
     ShopPhoto(photo, Modifier.fillMaxWidth().height(150.dp))
     OutlinedButton(choosePhoto, enabled = picker != null && !LocalOwnerSubmitting.current, modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) { Icon(OwnerIcons.AddPhotoAlternate, null, Modifier.size(18.dp)); Text("대표 사진 변경", Modifier.padding(start = 7.dp)) }
     FormField("가게 이름", name, { name = it.take(30) })
@@ -117,7 +117,7 @@ internal val LocalOwnerSubmitting = staticCompositionLocalOf { false }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     var deleting by rememberSaveable { mutableStateOf(false) }
     val picker = LocalOwnerPickImage.current
-    val choosePhoto: () -> Unit = { picker?.invoke(photo) { photo = it } }
+    val choosePhoto: () -> Unit = { picker?.invoke(OwnerPhotoPurpose.MENU, photo) { photo = it } }
     Row(verticalAlignment = Alignment.CenterVertically) {
         MenuPhoto(photo, Modifier.size(84.dp))
         TextButton(choosePhoto, enabled = picker != null && !LocalOwnerSubmitting.current) { Icon(OwnerIcons.AddPhotoAlternate, null, Modifier.size(18.dp)); Text("사진 변경", Modifier.padding(start = 5.dp)) }

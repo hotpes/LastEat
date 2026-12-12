@@ -4,7 +4,10 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import com.lasteat.app.loadRemoteBitmap
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -45,6 +48,14 @@ internal fun figmaBitmap(file: String): ImageBitmap {
 @Composable
 internal fun FigmaImage(file: String, description: String?, modifier: Modifier = Modifier,
     crop: Boolean = false) {
+    // 사장님이 올린 서버 사진(http 주소)이면 내려받아 보여 주고, 받기 전·실패하면 기본 음식 사진
+    if (file.startsWith("http")) {
+        val remote by produceState<ImageBitmap?>(null, file) { value = loadRemoteBitmap(file) }
+        Image(remote ?: figmaBitmap(DefaultFoodPhoto), description, modifier, contentScale = ContentScale.Crop)
+        return
+    }
     Image(figmaBitmap(file), description, modifier,
         contentScale = if (crop) ContentScale.Crop else ContentScale.Fit)
 }
+
+private const val DefaultFoodPhoto = "291ae.png"

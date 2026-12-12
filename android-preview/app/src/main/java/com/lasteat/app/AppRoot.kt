@@ -28,6 +28,7 @@ import com.lasteat.app.onboarding.PartnerIntroScreen
 import com.lasteat.app.onboarding.RoleSelectScreen
 import com.lasteat.app.onboarding.SplashScreen
 import com.lasteat.app.onboarding.TermsKind
+import com.lasteat.app.onboarding.TermsDocumentScreen
 import com.lasteat.app.onboarding.TermsScreen
 import com.lasteat.app.ui.customer.CustomerPreviewApp
 import kotlinx.coroutines.launch
@@ -153,7 +154,13 @@ internal fun AppRoot(
         }
     }
 
-    val openTerm: (String) -> Unit = { Toast.makeText(context, "$it 전문은 준비 중이에요", Toast.LENGTH_SHORT).show() }
+    // 약관 전문: 동의 화면의 '>' 와 My 탭 하단 링크에서 열림
+    var openedTerm by rememberSaveable { mutableStateOf<String?>(null) }
+    val openTerm: (String) -> Unit = { openedTerm = it }
+    openedTerm?.let { label ->
+        OnbTheme { TermsDocumentScreen(label) { openedTerm = null } }
+        return
+    }
 
     when (top) {
         AppScreen.Splash -> OnbTheme {
@@ -270,13 +277,15 @@ internal fun AppRoot(
                     ownerMenuTitle = if (access is OwnerAccess.Granted) "우리 가게 관리하기" else "우리 식당 등록하기",
                     onOwnerClick = ::openOwner,
                     auth = if (kakaoConfigured) sessionAuth else null,
-                    onResetOnboarding = {
+                    onOpenTerm = openTerm,
+                    // 시연·테스트용 '처음 화면 다시 보기'는 디버그 빌드에서만 보임
+                    onResetOnboarding = if (!BuildConfig.DEBUG) null else ({
                         prefs.clear()
                         ownerSession.signOut()
                         demoSignedIn = false
                         setNeighborhood(prefs.neighborhood)
                         resetTo(AppScreen.RoleSelect)
-                    },
+                    }),
                 )
             }
         }

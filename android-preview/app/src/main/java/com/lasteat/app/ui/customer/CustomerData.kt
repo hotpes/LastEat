@@ -12,7 +12,8 @@ private val categoryLabels = mapOf("KOREAN" to "한식", "WESTERN" to "양식", 
     "CHINESE" to "중식", "CAFE" to "카페", "BAKERY" to "베이커리", "ETC" to "기타")
 
 internal fun StoreSummary.toCard(offers: List<MarkerOffer>, fromServer: Boolean = false): PreviewRestaurant {
-    val photo = when (category) {
+    // 사장님이 대표 사진을 올렸으면 그 사진, 없으면 업종별 기본 사진
+    val photo = thumbnailUrl?.takeIf { it.startsWith("http") } ?: when (category) {
         "CAFE" -> "3d73b.png"
         "WESTERN" -> "b9da0.png"
         else -> if (id == 103L) "a3f8d.png" else "a333f.png"

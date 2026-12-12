@@ -19,6 +19,9 @@ internal data class KakaoPlace(
     val lng: Double,
 )
 
+/** 동네 검색 결과 한 줄 */
+internal data class KakaoArea(val name: String, val region: String, val lat: Double, val lng: Double)
+
 internal enum class StoreCategory(val title: String) {
     KOREAN("한식"), WESTERN("양식"), JAPANESE("일식"), CHINESE("중식"),
     CAFE("카페"), BAKERY("베이커리"), ETC("기타");
@@ -88,6 +91,45 @@ internal class KakaoPlaceApi(
                 throw IOException("Invalid Kakao coordinates", error)
             }
         }
+
+    /**
+     * 동네 검색 (동네 설정 화면). 주소 검색으로 동·도로명을 찾고, 없으면 장소 검색(예: 숭실대)으로 찾습니다.
+     * name: 동 이름 또는 장소 이름, region: "서울 동작구" 같은 상위 지역
+     */
+    suspend fun searchAreas(query: String): List<KakaoArea> = withContext(Dispatchers.IO) {
+        val encoded = URLEncoder.encode(query.trim(), "UTF-8")
+        try {
+            val documents = get("/v2/local/search/address.json?query=$encoded&size=15").getJSONArray("documents")
+            val areas = List(documents.length()) { index ->
+                val item = documents.getJSONObject(index)
+                val address = item.optJSONObject("address")
+                val road = item.optJSONObject("road_address")
+                val dong = address?.optString("region_3depth_h_name").orEmpty()
+                    .ifBlank { address?.optString("region_3depth_name").orEmpty() }
+                    .ifBlank { road?.optString("region_3depth_name").orEmpty() }
+                val region = listOfNotNull(
+                    (address ?: road)?.optString("region_1depth_name")?.ifBlank { null },
+                    (address ?: road)?.optString("region_2depth_name")?.ifBlank { null },
+                ).joinToString(" ")
+                val isRegion = item.optString("address_type") == "REGION"
+                KakaoArea(
+                    name = if (isRegion && dong.isNotBlank()) dong else item.getString("address_name").substringAfter("$region ").ifBlank { dong },
+                    region = if (isRegion) region else "$region ${dong}".trim(),
+                    lat = item.getString("y").toDouble(),
+                    lng = item.getString("x").toDouble(),
+                )
+            }
+            areas.ifEmpty {
+                search(query).take(10).map { place ->
+                    KakaoArea(place.name, place.address, place.lat, place.lng)
+                }
+            }.distinctBy { it.name + it.region }
+        } catch (error: JSONException) {
+            throw IOException("Invalid Kakao address response", error)
+        } catch (error: NumberFormatException) {
+            throw IOException("Invalid Kakao coordinates", error)
+        }
+    }
 
     suspend fun addressAt(lat: Double, lng: Double): String = withContext(Dispatchers.IO) {
         try {

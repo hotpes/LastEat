@@ -181,6 +181,7 @@ internal fun MyPage(
     onOwner: () -> Unit,
     onReset: (() -> Unit)?,
     onReservations: () -> Unit = {},
+    onTerms: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     val soon: (String) -> Unit = { Toast.makeText(context, "$it 화면은 준비 중이에요", Toast.LENGTH_SHORT).show() }
@@ -234,8 +235,14 @@ internal fun MyPage(
         // 시연·테스트용: 처음 화면(역할 선택)을 다시 봅니다. 출시 전 삭제하세요.
         if (onReset != null) MenuRow(LastEatIcons.Refresh, "처음 화면 다시 보기", null, onReset)
         Column(Modifier.padding(20.dp)) {
-            Row { Label("이용약관", 11, C.Muted); Spacer(Modifier.width(12.dp)); Label("개인정보 처리방침", 11, bold = true) }
-            Spacer(Modifier.height(4.dp)); Label("LastEat · 버전 1.0-preview", 11, C.Muted)
+            Row {
+                Label("이용약관", 11, C.Muted, modifier = Modifier.clickable { onTerms("서비스 이용약관") })
+                Spacer(Modifier.width(12.dp))
+                Label("위치기반 서비스", 11, C.Muted, modifier = Modifier.clickable { onTerms("위치기반 서비스 이용약관") })
+                Spacer(Modifier.width(12.dp))
+                Label("개인정보 처리방침", 11, bold = true, modifier = Modifier.clickable { onTerms("개인정보 처리방침") })
+            }
+            Spacer(Modifier.height(4.dp)); Label("LastEat · 버전 ${com.lasteat.app.BuildConfig.VERSION_NAME}", 11, C.Muted)
         }
     }
 }

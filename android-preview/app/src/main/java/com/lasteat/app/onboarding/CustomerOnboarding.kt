@@ -15,6 +15,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import com.lasteat.app.BuildConfig
+import com.lasteat.app.KakaoPlaceApi
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -135,10 +140,35 @@ fun NeighborhoodSelectScreen(
     onBack: () -> Unit,
     fromHome: Boolean = false,
 ) {
-    var query by rememberSaveable { mutableStateOf(current?.removeSuffix("동") ?: "") }
-    var selectedName by rememberSaveable { mutableStateOf(current) }
-    val results = remember(query) { OnboardingSamples.searchNeighborhoods(query) }
-    val selected = OnboardingSamples.neighborhoods.firstOrNull { it.name == selectedName }
+    var query by rememberSaveable { mutableStateOf(current ?: "") }
+    var selectedKey by rememberSaveable { mutableStateOf(current) }
+    // 카카오 주소 검색 결과. 키가 없거나 실패하면 앱 안 동네 목록으로 대신 찾음
+    var results by remember { mutableStateOf(OnboardingSamples.searchNeighborhoods(query)) }
+    var searching by remember { mutableStateOf(false) }
+    var searchFailed by remember { mutableStateOf(false) }
+    var selected by remember { mutableStateOf(OnboardingSamples.neighborhoods.firstOrNull { it.name == current }) }
+    val kakao = remember { KakaoPlaceApi() }
+
+    LaunchedEffect(query) {
+        val text = query.trim()
+        val local = OnboardingSamples.searchNeighborhoods(text)
+        if (text.length < 2 || BuildConfig.KAKAO_REST_API_KEY.isBlank()) {
+            results = local; searchFailed = false; return@LaunchedEffect
+        }
+        delay(350) // 입력이 멈추면 검색
+        searching = true
+        try {
+            results = kakao.searchAreas(text).map { Neighborhood(it.name, it.region, it.lat, it.lng) }
+            searchFailed = false
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            results = local; searchFailed = true
+        } finally {
+            searching = false
+        }
+    }
+    fun keyOf(n: Neighborhood) = "${n.name}|${n.region}"
 
     OnboardingFrame(
         barLabel = if (fromHome) "동네 변경" else "동네 주민 · 위치 거부 시",
@@ -146,10 +176,11 @@ fun NeighborhoodSelectScreen(
         subtitle = "동 이름이나 도로명으로 검색해 주세요.",
         onBack = onBack,
         bottom = {
+            val pick = selected
             PrimaryButton(
-                if (selected != null) "${selected.name}에서 둘러보기" else "동네를 선택해 주세요",
-                onClick = { selected?.let(onConfirm) },
-                enabled = selected != null,
+                if (pick != null) "${pick.name}에서 둘러보기" else "동네를 선택해 주세요",
+                onClick = { pick?.let(onConfirm) },
+                enabled = pick != null,
             )
             BottomCaption("선택한 동네는 홈에서 언제든 바꿀 수 있어요.")
         },
@@ -159,12 +190,17 @@ fun NeighborhoodSelectScreen(
             Spacer(Modifier.height(Spacing.xl))
         }
         LabeledField("동네 검색", required = false) {
-            InputField(query, { query = it }, "예) 상도동, 연남동", trailingIcon = LastEatIcons.Search)
+            InputField(query, { query = it }, "예) 상도동, 상도로 369, 숭실대", trailingIcon = LastEatIcons.Search)
         }
         Spacer(Modifier.height(Spacing.lg))
         if (query.isNotBlank()) {
             Text(
-                if (results.isEmpty()) "검색 결과가 없어요. 다른 이름으로 찾아보세요." else "검색 결과 ${results.size}개",
+                when {
+                    searching -> "찾는 중…"
+                    results.isEmpty() -> "검색 결과가 없어요. 다른 이름으로 찾아보세요."
+                    searchFailed -> "주소 검색에 연결하지 못해 기본 목록에서 찾았어요 · ${results.size}개"
+                    else -> "검색 결과 ${results.size}개"
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -172,8 +208,8 @@ fun NeighborhoodSelectScreen(
         }
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             results.forEach { n ->
-                val isSel = n.name == selectedName
-                WhiteCard(selected = isSel, onClick = { selectedName = n.name }) {
+                val isSel = keyOf(n) == selectedKey || (selectedKey == n.name && selected?.name == n.name)
+                WhiteCard(selected = isSel, onClick = { selectedKey = keyOf(n); selected = n }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(LastEatIcons.Pin, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.width(Spacing.md))

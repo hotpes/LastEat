@@ -43,7 +43,7 @@ internal fun ColumnScope.RestaurantDetail(item: PreviewRestaurant, saved: Boolea
     }
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
         Row(Modifier.fillMaxWidth().height(228.dp),horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            FigmaImage(if(item.id == "101") DetailAssets.SignatureDish else item.photo,
+            FigmaImage(if(item.id == "101" && !item.photo.startsWith("http")) DetailAssets.SignatureDish else item.photo,
                 "${item.name} 대표 음식",Modifier.weight(270f).fillMaxHeight(),crop = true)
             Column(Modifier.weight(138f),verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 FigmaImage(DetailAssets.DiningRoomPhoto,"식당 내부",Modifier.fillMaxWidth().height(112.dp),crop = true)

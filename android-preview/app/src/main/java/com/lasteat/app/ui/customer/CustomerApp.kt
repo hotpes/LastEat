@@ -51,6 +51,7 @@ fun CustomerPreviewApp(
     onOwnerClick: () -> Unit = {},
     onResetOnboarding: (() -> Unit)? = null,
     auth: CustomerAuth? = null,
+    onOpenTerm: (String) -> Unit = {},
 ) {
     var destination by rememberSaveable { mutableStateOf("explore") }
     // 서버: 마감할인·예약·저장·내 정보 (김보성). 가게·할인 공지는 아래 NearbyStoreApi (김우중)
@@ -177,6 +178,7 @@ fun CustomerPreviewApp(
                             neighborhood, onNeighborhoodClick, signedIn, nickname.ifBlank { serverNickname.orEmpty() }, savedIds.size, onLogin,
                             { destination = "saved" }, ownerMenuTitle, onOwnerClick, onResetOnboarding,
                             onReservations = { if (signedIn) showReservations = true else askLogin = true },
+                            onTerms = onOpenTerm,
                         )
                         else BoxWithConstraints(Modifier.fillMaxSize()) {
                             val heightPx = with(LocalDensity.current) { maxHeight.toPx() }.coerceAtLeast(1f)
@@ -329,7 +331,7 @@ private fun ResultsPage(items: List<PreviewRestaurant>, selected: String, saved:
                     }
                 } else if(expanded || index == 1) {
                     RestaurantCard(item,item.id in saved,{toggle(item.id)},{open(item.id)},
-                        photo = if(item.id == "103") ResultsAssets.NoodleDishPhoto else item.photo)
+                        photo = if(item.id == "103" && !item.photo.startsWith("http")) ResultsAssets.NoodleDishPhoto else item.photo)
                     if(item.id == "103") Label("담백한 멸치육수와 매일 뽑는 생면",11,C.Muted)
                 }
             }
