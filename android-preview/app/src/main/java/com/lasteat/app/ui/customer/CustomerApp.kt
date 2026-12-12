@@ -51,6 +51,7 @@ fun CustomerPreviewApp() {
         library = next
     }
     val savedIds = library.entries.map { it.restaurant.id }
+    var creatingList by rememberSaveable { mutableStateOf(false) }
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedList by rememberSaveable { mutableStateOf<String?>(null) }
     val nearbyApi = remember { NearbyStoreApi() }
@@ -90,104 +91,112 @@ fun CustomerPreviewApp() {
         if (detailId != null) detailId = null else { results = false; fraction = .29f; query = "" }
     }
     CustomerTheme {
-        restaurant(editingId)?.let { item ->
-            SavedListDialog(library.names, item.name, library.entries.find { it.restaurant.id == item.id }?.listName,
-                dismiss = { editingId = null },
-                confirm = { updateLibrary(library.save(item, it)); editingId = null },
-                remove = {
-                    updateLibrary(library.copy(entries = library.entries.filterNot { it.restaurant.id == item.id }))
-                    editingId = null
-                })
-        }
-        Column(Modifier.fillMaxSize().background(Color.White).windowInsetsPadding(WindowInsets.systemBars)
-            .imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Column(Modifier.fillMaxSize().widthIn(max = 600.dp)) {
-                if (detailId != null) {
-                    val item = restaurant(detailId)
-                    if (item == null) LaunchedEffect(detailId) { detailId = null } else RestaurantDetail(item, item.id in savedIds, { toggle(item.id) }, { detailId = null })
-                } else {
-                    Box(Modifier.weight(1f)) {
-                        if (destination == "saved") SavedPage(savedItems, library, selectedList,
-                            { selectedList = it }, { name ->
-                                updateLibrary(library.copy(names = library.names + name))
-                                selectedList = name
-                            }, toggle, { detailId = it })
-                        else BoxWithConstraints(Modifier.fillMaxSize()) {
-                            val heightPx = with(LocalDensity.current) { maxHeight.toPx() }.coerceAtLeast(1f)
-                            val gripHeight = 36.dp
-                            val panelHeight by animateDpAsState(gripHeight + (maxHeight - gripHeight) * fraction,
-                                animationSpec = tween(if (fraction == 0f) 180 else 60), label = "식당 목록 높이")
-                            val listScroll = rememberScrollState()
-                            fun resize(delta: Float): Float {
-                                val old = fraction
-                                fraction = (old - delta / heightPx).coerceIn(0f, .62f)
-                                return (old - fraction) * heightPx
-                            }
-                            val connection = remember(heightPx, listScroll) {
-                                object : NestedScrollConnection {
-                                    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                                        if (source != NestedScrollSource.UserInput || listScroll.value != 0) return Offset.Zero
-                                        return Offset(0f, resize(available.y))
+        Box(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize().background(Color.White).windowInsetsPadding(WindowInsets.systemBars)
+                .imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.fillMaxSize().widthIn(max = 600.dp)) {
+                    if (detailId != null) {
+                        val item = restaurant(detailId)
+                        if (item == null) LaunchedEffect(detailId) { detailId = null } else RestaurantDetail(item, item.id in savedIds, { toggle(item.id) }, { detailId = null })
+                    } else {
+                        Box(Modifier.weight(1f)) {
+                            if (destination == "saved") SavedPage(savedItems, library, selectedList,
+                                { selectedList = it }, { creatingList = true }, toggle, { detailId = it })
+                            else BoxWithConstraints(Modifier.fillMaxSize()) {
+                                val heightPx = with(LocalDensity.current) { maxHeight.toPx() }.coerceAtLeast(1f)
+                                val gripHeight = 36.dp
+                                val panelHeight by animateDpAsState(gripHeight + (maxHeight - gripHeight) * fraction,
+                                    animationSpec = tween(if (fraction == 0f) 180 else 60), label = "식당 목록 높이")
+                                val listScroll = rememberScrollState()
+                                fun resize(delta: Float): Float {
+                                    val old = fraction
+                                    fraction = (old - delta / heightPx).coerceIn(0f, .62f)
+                                    return (old - fraction) * heightPx
+                                }
+                                val connection = remember(heightPx, listScroll) {
+                                    object : NestedScrollConnection {
+                                        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                                            if (source != NestedScrollSource.UserInput || listScroll.value != 0) return Offset.Zero
+                                            return Offset(0f, resize(available.y))
+                                        }
                                     }
                                 }
-                            }
-                            Box(Modifier.fillMaxSize().padding(bottom = panelHeight).pointerInput(Unit) {
-                                awaitEachGesture {
-                                    val down = awaitFirstDown(false, PointerEventPass.Initial)
-                                    do {
-                                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                                        if (event.changes.size > 1 || event.changes.any {
-                                            (it.position - down.position).getDistance() > viewConfiguration.touchSlop
-                                        }) fraction = 0f
-                                    } while (event.changes.any { it.pressed })
+                                Box(Modifier.fillMaxSize().padding(bottom = panelHeight).pointerInput(Unit) {
+                                    awaitEachGesture {
+                                        val down = awaitFirstDown(false, PointerEventPass.Initial)
+                                        do {
+                                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                                            if (event.changes.size > 1 || event.changes.any {
+                                                (it.position - down.position).getDistance() > viewConfiguration.touchSlop
+                                            }) fraction = 0f
+                                        } while (event.changes.any { it.pressed })
+                                    }
+                                }) {
+                                    PreviewMap(filtered, selectedId, target, {
+                                        selectedId = it; results = true; fraction = .29f
+                                    }, Modifier.fillMaxSize())
                                 }
-                            }) {
-                                PreviewMap(filtered, selectedId, target, {
-                                    selectedId = it; results = true; fraction = .29f
-                                }, Modifier.fillMaxSize())
-                            }
-                            Column(Modifier.fillMaxWidth().padding(10.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Box(Modifier.padding(end = 52.dp)) {
-                                    SearchBar(query, { query = it }, { results = true; fraction = .29f })
+                                Column(Modifier.fillMaxWidth().padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Box(Modifier.padding(end = 52.dp)) {
+                                        SearchBar(query, { query = it }, { results = true; fraction = .29f })
+                                    }
+                                    BenefitFilters(category, { category = it; results = true; fraction = .29f })
                                 }
-                                BenefitFilters(category, { category = it; results = true; fraction = .29f })
-                            }
-                            Box(Modifier.align(Alignment.TopEnd).padding(14.dp)) { CurrentLocationButton { target = it } }
-                            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                                .height(panelHeight).background(Color.White)) {
-                                Box(Modifier.fillMaxWidth().height(gripHeight)
-                                    .semantics { contentDescription = "식당 목록 손잡이" }
-                                    .draggable(rememberDraggableState { resize(it) }, Orientation.Vertical,
-                                        onDragStopped = { velocity ->
-                                            fraction = when {
-                                                velocity > 950f -> 0f
-                                                fraction > .45f -> .62f
-                                                fraction > .055f || velocity < -450f -> .29f
-                                                else -> 0f
+                                Box(Modifier.align(Alignment.TopEnd).padding(14.dp)) { CurrentLocationButton { target = it } }
+                                Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                                    .height(panelHeight).background(Color.White)) {
+                                    Box(Modifier.fillMaxWidth().height(gripHeight)
+                                        .semantics { contentDescription = "식당 목록 손잡이" }
+                                        .draggable(rememberDraggableState { resize(it) }, Orientation.Vertical,
+                                            onDragStopped = { velocity ->
+                                                fraction = when {
+                                                    velocity > 950f -> 0f
+                                                    fraction > .45f -> .62f
+                                                    fraction > .055f || velocity < -450f -> .29f
+                                                    else -> 0f
+                                                }
+                                            })
+                                        .clickable { fraction = if (fraction == 0f) .29f else 0f }, contentAlignment = Alignment.Center) {
+                                        Box(Modifier.size(42.dp, 4.dp).background(C.Line, RoundedCornerShape(2.dp)))
+                                    }
+                                    if (panelHeight > gripHeight) Column(Modifier.nestedScroll(connection).verticalScroll(listScroll)) {
+                                        when {
+                                            isLoading -> Text("주변 식당을 불러오는 중이에요.", Modifier.padding(20.dp))
+                                            loadFailed -> Column(Modifier.padding(horizontal = 20.dp)) {
+                                                Text("주변 식당을 불러오지 못했어요.")
+                                                TextButton(onClick = { retry++ }) { Text("다시 시도") }
                                             }
-                                        })
-                                    .clickable { fraction = if (fraction == 0f) .29f else 0f }, contentAlignment = Alignment.Center) {
-                                    Box(Modifier.size(42.dp, 4.dp).background(C.Line, RoundedCornerShape(2.dp)))
-                                }
-                                if (panelHeight > gripHeight) Column(Modifier.nestedScroll(connection).verticalScroll(listScroll)) {
-                                    when {
-                                        isLoading -> Text("주변 식당을 불러오는 중이에요.", Modifier.padding(20.dp))
-                                        loadFailed -> Column(Modifier.padding(horizontal = 20.dp)) {
-                                            Text("주변 식당을 불러오지 못했어요.")
-                                            TextButton(onClick = { retry++ }) { Text("다시 시도") }
+                                            else -> ResultsPage(filtered, selectedId, savedIds, toggle, { detailId = it },
+                                                fraction > .5f, { fraction = if (fraction > .5f) .29f else .62f },
+                                                noNearbyStores = restaurants.isEmpty())
                                         }
-                                        else -> ResultsPage(filtered, selectedId, savedIds, toggle, { detailId = it },
-                                            fraction > .5f, { fraction = if (fraction > .5f) .29f else .62f },
-                                            noNearbyStores = restaurants.isEmpty())
                                     }
                                 }
                             }
                         }
+                        CustomerNavigation(destination == "saved",
+                            { destination = "explore" }, { destination = "saved" })
                     }
-                    CustomerNavigation(destination == "saved",
-                        { destination = "explore" }, { destination = "saved" })
                 }
+            }
+            val editing = restaurant(editingId)
+            if (editing != null || creatingList) {
+                val current = library.entries.find { it.restaurant.id == editing?.id }?.listName
+                SavedListSheet(library, editing?.name, current,
+                    dismiss = { editingId = null; creatingList = false },
+                    confirm = { name ->
+                        if (editing == null) {
+                            updateLibrary(library.copy(names = library.names + name))
+                            selectedList = name
+                        } else updateLibrary(library.save(editing, name))
+                        editingId = null
+                        creatingList = false
+                    },
+                    remove = {
+                        updateLibrary(library.copy(entries = library.entries.filterNot { it.restaurant.id == editing?.id }))
+                        editingId = null
+                    })
             }
         }
     }
@@ -272,10 +281,9 @@ private fun ResultsPage(items: List<PreviewRestaurant>, selected: String, saved:
 
 @Composable
 private fun SavedPage(savedItems: List<PreviewRestaurant>, library: SavedLibrary, selected: String?,
-    select: (String?) -> Unit, create: (String) -> Unit, toggle: (String) -> Unit, open: (String) -> Unit) {
+    select: (String?) -> Unit, create: () -> Unit, toggle: (String) -> Unit, open: (String) -> Unit) {
     var filter by rememberSaveable { mutableStateOf("전체") }
     var reverse by rememberSaveable { mutableStateOf(false) }
-    var showCollectionDialog by rememberSaveable { mutableStateOf(false) }
     val membership = library.entries.associate { it.restaurant.id to it.listName }
     val allSaved = savedItems.filter { selected == null || membership[it.id] == selected }
     val filtered = allSaved.filter { it.matchesBenefit(filter) }.map { it.forFilter(filter) }
@@ -288,7 +296,7 @@ private fun SavedPage(savedItems: List<PreviewRestaurant>, library: SavedLibrary
         Column(Modifier.fillMaxWidth().height(120.dp).padding(horizontal = 20.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth().height(20.dp),verticalAlignment = Alignment.CenterVertically) {
                 Label("내 목록",14,bold = true); Label(" ${library.names.size}",14,C.Green,true); Spacer(Modifier.weight(1f))
-                Text("＋ 새 목록", Modifier.clickable { showCollectionDialog = true }, color = C.Green)
+                Text("＋ 새 목록", Modifier.clickable(onClick = create), color = C.Green)
             }
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChipUi("모든 목록", selected == null, { select(null) })
@@ -322,8 +330,4 @@ private fun SavedPage(savedItems: List<PreviewRestaurant>, library: SavedLibrary
             }
         }
     }
-    if (showCollectionDialog) SavedListDialog(library.names, null, null,
-        dismiss = { showCollectionDialog = false },
-        confirm = { create(it); showCollectionDialog = false },
-        remove = {})
 }
