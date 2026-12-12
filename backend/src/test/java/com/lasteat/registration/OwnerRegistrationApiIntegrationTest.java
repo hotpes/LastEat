@@ -191,6 +191,9 @@ class OwnerRegistrationApiIntegrationTest {
 		String[] bodies = {
 				BODY.replace("123-45-67890", "123-45-6789"),
 				BODY.replace("123-45-67890", "abc-45-67890"),
+				BODY.replace("\"123-45-67890\"", "\"\""),
+				BODY.replace("\"123-45-67890\"", "null"),
+				BODY.replace("\"2021-03-15\"", "null"),
 				BODY.replace("\"2021-03-15\"", "\"2999-01-01\""),
 				BODY.replace("\"2021-03-15\"", "\"2021\""),
 				BODY.replace(" 홍길동 ", "  "),
@@ -205,6 +208,21 @@ class OwnerRegistrationApiIntegrationTest {
 					.andExpect(jsonPath("$.error.code").value("INVALID_INPUT"));
 		}
 		verify(ntsClient, never()).verify(any());
+	}
+
+	@Test
+	void 시연_모드가_꺼져_있으면_사업자번호_빈칸은_필드_오류로_알려준다() throws Exception {
+		String body = BODY.replace("\"123-45-67890\"", "\"\"").replace("\"2021-03-15\"", "null");
+
+		register(customer, body)
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.error.code").value("INVALID_INPUT"))
+				.andExpect(jsonPath("$.error.fields[?(@.field == 'businessNumber')].reason")
+						.value("사업자등록번호를 입력해 주세요."))
+				.andExpect(jsonPath("$.error.fields[?(@.field == 'openDate')].reason")
+						.value("개업연월일을 입력해 주세요."));
+		verify(ntsClient, never()).verify(any());
+		assertNothingChanged();
 	}
 
 	@Test

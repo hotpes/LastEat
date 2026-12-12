@@ -13,7 +13,9 @@ internal class LastEatTokens(val accessToken: String, val refreshToken: String)
 
 internal class LastEatLogin(val tokens: LastEatTokens, val role: String)
 
-internal class AuthRequestException(val statusCode: Int) : IOException()
+internal class AuthRequestException(val statusCode: Int, val errorCode: String? = null) : IOException()
+
+internal class OwnerRegistrationResult(val storeId: Long, val tokens: LastEatTokens)
 
 internal class OwnerAuthApi(private val apiRoot: String = LAST_EAT_API_ROOT) {
     suspend fun signIn(kakaoToken: String): LastEatLogin =
@@ -28,6 +30,24 @@ internal class OwnerAuthApi(private val apiRoot: String = LAST_EAT_API_ROOT) {
 
     suspend fun role(accessToken: String): String =
         request("/members/me", accessToken = accessToken) { it.getString("role") }
+
+    suspend fun register(accessToken: String, draft: OwnerRegistrationDraft): OwnerRegistrationResult {
+        val store = draft.store
+        val certificate = draft.certificate
+        val body = JSONObject()
+            .put("businessNumber", certificate.businessNumber)
+            .put("openDate", certificate.openDate)
+            .put("representativeName", certificate.representativeName)
+            .put("storeName", store.storeName.trim())
+            .put("category", requireNotNull(store.category).name)
+            .put("address", store.place.address)
+            .put("lat", store.place.lat)
+            .put("lng", store.place.lng)
+            .put("phone", store.place.phone.filter { it in '0'..'9' || it == '-' })
+        return request("/owner/registration", body = body, accessToken = accessToken) { data ->
+            OwnerRegistrationResult(data.getLong("storeId"), data.toTokens())
+        }
+    }
 
     private suspend fun <T> request(
         path: String,
@@ -54,7 +74,13 @@ internal class OwnerAuthApi(private val apiRoot: String = LAST_EAT_API_ROOT) {
             }
 
             val status = connection.responseCode
-            if (status !in 200..299) throw AuthRequestException(status)
+            if (status !in 200..299) {
+                val response = connection.errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                val code = response?.let {
+                    runCatching { JSONObject(it).optJSONObject("error")?.optString("code") }.getOrNull()
+                }
+                throw AuthRequestException(status, code)
+            }
             val response = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
             val envelope = JSONObject(response)
             if (!envelope.getBoolean("success")) throw AuthRequestException(status)

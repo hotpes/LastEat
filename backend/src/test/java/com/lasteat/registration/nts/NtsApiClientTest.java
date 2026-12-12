@@ -39,7 +39,7 @@ class NtsApiClientTest {
 	void setUp() {
 		RestClient.Builder builder = RestClient.builder();
 		server = MockRestServiceServer.bindTo(builder).build();
-		client = new NtsApiClient(builder, new NtsProperties(BASE_URL, SERVICE_KEY, Duration.ofSeconds(3)));
+		client = new NtsApiClient(builder, new NtsProperties(BASE_URL, SERVICE_KEY, Duration.ofSeconds(3), null));
 	}
 
 	@Test
@@ -94,7 +94,7 @@ class NtsApiClientTest {
 
 	@Test
 	void 설정의_서비스_키는_문자열로_찍혀도_가려진다() {
-		assertThat(new NtsProperties(BASE_URL, SERVICE_KEY, Duration.ofSeconds(3)).toString())
+		assertThat(new NtsProperties(BASE_URL, SERVICE_KEY, Duration.ofSeconds(3), null).toString())
 				.doesNotContain(SERVICE_KEY);
 	}
 

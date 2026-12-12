@@ -24,7 +24,8 @@ class OwnerReadException(
     cause: Throwable? = null,
 ) : IOException(message, cause)
 
-internal const val LAST_EAT_API_ROOT = "https://utils-projector-champion-translation.trycloudflare.com/api/v1"
+// 서버 주소는 손님 화면과 같은 값(build.gradle.kts 의 LAST_EAT_CUSTOMER_API_ROOT, 기본 ngrok 고정 주소)을 씁니다.
+internal val LAST_EAT_API_ROOT: String = com.lasteat.app.BuildConfig.CUSTOMER_API_ROOT
 
 /**
  * Read-only adapter for the owner GET endpoints in LastEat API v0.3.

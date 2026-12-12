@@ -52,8 +52,11 @@ enum class OwnerPanel { NONE, SHOP, MENUS, HOURS, NOTICE_EDITOR, NOTICES, REVIEW
 /** The host uses its existing image loader (server URL in, Compose content out). */
 typealias OwnerImageContent = @Composable (url: String, description: String, modifier: Modifier) -> Unit
 
+/** Which upload folder the photo goes to (POST /uploads/images purpose). */
+enum class OwnerPhotoPurpose { STORE, MENU }
+
 /** The host selects/uploads a photo, then returns the final display URL to the draft. */
-typealias OwnerPickImage = (currentUrl: String, onSelectedUrl: (String) -> Unit) -> Unit
+typealias OwnerPickImage = (purpose: OwnerPhotoPurpose, currentUrl: String, onSelectedUrl: (String) -> Unit) -> Unit
 
 internal val LocalOwnerImageContent = staticCompositionLocalOf<OwnerImageContent> {
     { url, description, modifier -> OwnerImagePlaceholder(url, description, modifier) }
@@ -76,7 +79,7 @@ internal val LocalOwnerPickImage = staticCompositionLocalOf<OwnerPickImage?> { n
     }
 }
 
-@Composable fun OwnerPage(state: OwnerState, onAction: (OwnerPanel) -> Unit, onNewNotice: () -> Unit, onNoticeEdit: (String) -> Unit, onNoticeVisibility: (String, Boolean) -> Unit, onNoticeDelete: (String) -> Unit, modifier: Modifier = Modifier) {
+@Composable fun OwnerPage(state: OwnerState, onAction: (OwnerPanel) -> Unit, onNewNotice: () -> Unit, onNoticeEdit: (String) -> Unit, onNoticeVisibility: (String, Boolean) -> Unit, onNoticeDelete: (String) -> Unit, modifier: Modifier = Modifier, onClosingDeals: (() -> Unit)? = null) {
     Column(modifier.fillMaxWidth().widthIn(max = 560.dp).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 20.dp, bottom = 26.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Column {
@@ -120,6 +123,19 @@ internal val LocalOwnerPickImage = staticCompositionLocalOf<OwnerPickImage?> { n
                     Text("할인 공지 등록", style = MaterialTheme.typography.titleMedium, color = Color.White)
                 }
                 Icon(OwnerIcons.ChevronRight, null, Modifier.size(23.dp), tint = Color.White)
+            }
+        }
+        if (onClosingDeals != null) {
+            Spacer(Modifier.height(10.dp))
+            Surface(onClick = onClosingDeals, color = Color.White, shape = RoundedCornerShape(17.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Line), modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                    SmallIcon(OwnerIcons.Schedule)
+                    Column(Modifier.weight(1f).padding(start = 13.dp)) {
+                        Text("남은 메뉴를 할인가로 · 예약 확인", style = MaterialTheme.typography.bodySmall, color = Muted)
+                        Text("마감할인 · 예약 관리", style = MaterialTheme.typography.titleMedium, color = Ink)
+                    }
+                    Icon(OwnerIcons.ChevronRight, null, Modifier.size(23.dp), tint = Muted)
+                }
             }
         }
         SectionTitle("가게 관리")
