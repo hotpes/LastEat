@@ -47,7 +47,7 @@ internal fun BrandHeader(saved: Boolean = false) {
         Spacer(Modifier.width(8.dp)); Label("LastEat", 21, bold = true)
         Spacer(Modifier.weight(1f))
         AssetIcon(if (saved) SavedAssets.Icon4 else NearbyAssets.MapPin, 15.dp)
-        Spacer(Modifier.width(4.dp)); Label("연남동", 13, bold = true)
+        Spacer(Modifier.width(4.dp)); Label("숭실대", 13, bold = true)
         Spacer(Modifier.width(4.dp)); AssetIcon(NearbyAssets.ChevronDown, 16.dp)
     }
 }
@@ -60,6 +60,10 @@ internal fun FilterChipUi(label: String, selected: Boolean, onClick: () -> Unit,
         .border(1.dp, if (selected) C.Green else C.Line, RoundedCornerShape(99.dp))
         .clickable(role = Role.Tab, onClick = onClick).padding(horizontal = 13.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        BenefitKind.entries.firstOrNull { it.label == label }?.let {
+            Box(Modifier.size(10.dp).background(Color(android.graphics.Color.parseColor(it.pinColor)), RoundedCornerShape(99.dp))
+                .border(1.dp, Color.White, RoundedCornerShape(99.dp)))
+        }
         if (icon != null) AssetIcon(icon, 14.dp)
         Label(label, 12, if (selected) Color.White else C.Body, selected)
     }
@@ -77,7 +81,13 @@ internal fun RestaurantCard(item: PreviewRestaurant, saved: Boolean,
     savedScreen: Boolean = false, photo: String = item.photo) {
     Row(modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "${item.name} 상세 보기", onClick = onOpen),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        FigmaImage(photo, "${item.name} 음식 사진", Modifier.size(92.dp).clip(RoundedCornerShape(12.dp)), crop = true)
+        if (item.fromServer) {
+            Box(Modifier.size(92.dp).background(C.LightGreen, RoundedCornerShape(12.dp)), Alignment.Center) {
+                AssetIcon(NearbyAssets.Utensils1, 24.dp)
+            }
+        } else {
+            FigmaImage(photo, "${item.name} 음식 사진", Modifier.size(92.dp).clip(RoundedCornerShape(12.dp)), crop = true)
+        }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Label(item.name, 18, bold = true, modifier = Modifier.weight(1f), maxLines = 1)
@@ -87,16 +97,16 @@ internal fun RestaurantCard(item: PreviewRestaurant, saved: Boolean,
                         if (saved) "${item.name} 저장 해제" else "${item.name} 저장")
                 }
             }
-            Label("${item.category} · ${item.description} · ${item.distance}m", 12, C.Muted, maxLines = 1)
+            Label("${item.category} · ${item.description} · ${item.distanceText}", 12, C.Muted, maxLines = 1)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 AssetIcon(if (savedScreen) SavedAssets.Icon9 else NearbyAssets.Star, 13.dp)
                 Label(item.rating, 12, bold = true); Label("(${item.reviews})", 11, C.Muted)
-                Label("영업 중", 11, C.Green)
+                Label(item.status, 11, C.Green)
             }
             if (savedScreen) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     Label(if (item.category == "카페") "커피 한 잔" else item.collection, 10, C.Muted)
-                    if (item.benefit.isNotBlank() && item.id == "ongi") Label(item.benefit, 10, C.Green, true,
+                    if (item.benefit.isNotBlank()) Label(item.benefit, 10, C.Green, true,
                         Modifier.background(C.LightGreen, RoundedCornerShape(4.dp)).padding(horizontal = 4.dp))
                 }
             } else if (item.benefit.isNotBlank()) BadgeUi(item.benefit)
