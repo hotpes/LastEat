@@ -18,6 +18,7 @@ import com.kakao.sdk.common.KakaoSdk
 import com.kakao.sdk.common.model.ClientError
 import com.kakao.sdk.common.model.ClientErrorCause
 import com.kakao.sdk.user.UserApiClient
+import com.kakao.vectormap.KakaoMapSdk
 import com.lasteat.app.ui.customer.CustomerPreviewApp
 import com.lasteat.app.ui.customer.CustomerTheme
 import java.io.IOException
@@ -27,17 +28,24 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 
 class MainActivity : ComponentActivity() {
     private val ownerSession by viewModels<OwnerSessionViewModel>()
+    private val businessCertificate by viewModels<BusinessCertificateViewModel>()
+    private val storeSelection by viewModels<OwnerStoreSelectionViewModel>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val kakaoKey = BuildConfig.KAKAO_NATIVE_APP_KEY
-        if (kakaoKey.isNotEmpty()) KakaoSdk.init(applicationContext, kakaoKey)
+        if (kakaoKey.isNotEmpty()) {
+            KakaoSdk.init(applicationContext, kakaoKey)
+            KakaoMapSdk.init(applicationContext, kakaoKey)
+        }
         setContent {
             RolePreviewApp(
                 ownerSession = ownerSession,
                 kakaoConfigured = kakaoKey.isNotEmpty(),
                 onSignIn = { ownerSession.signIn(::requestKakaoToken) },
+                certificate = businessCertificate,
+                storeSelection = storeSelection,
             )
         }
     }
@@ -63,31 +71,27 @@ private fun RolePreviewApp(
     ownerSession: OwnerSessionViewModel,
     kakaoConfigured: Boolean,
     onSignIn: () -> Unit,
+    certificate: BusinessCertificateViewModel,
+    storeSelection: OwnerStoreSelectionViewModel,
 ) {
     var role by rememberSaveable { mutableStateOf<PreviewRole?>(null) }
     val customerState = rememberSaveableStateHolder()
     val showRolePicker = { role = null }
 
-    BackHandler(enabled = role != null, onBack = showRolePicker)
+    BackHandler(enabled = role == PreviewRole.Customer, onBack = showRolePicker)
 
     when (role) {
         PreviewRole.Customer -> customerState.SaveableStateProvider(PreviewRole.Customer.name) {
             CustomerPreviewApp()
         }
-        PreviewRole.Owner -> when (val access = ownerSession.access) {
-            is OwnerAccess.Granted -> OwnerPreviewApp(
-                accessToken = access.accessToken,
-                onAccessError = ownerSession::onOwnerAccessError,
-                onClose = showRolePicker,
-            )
-            else -> OwnerLoginScreen(
-                access = access,
-                kakaoConfigured = kakaoConfigured,
-                onSignIn = onSignIn,
-                onRetry = ownerSession::enterOwner,
-                onClose = showRolePicker,
-            )
-        }
+        PreviewRole.Owner -> OwnerEntryFlow(
+            selection = storeSelection,
+            certificate = certificate,
+            session = ownerSession,
+            kakaoConfigured = kakaoConfigured,
+            onSignIn = onSignIn,
+            onClose = showRolePicker,
+        )
         null -> CustomerTheme {
             Surface(Modifier.fillMaxSize()) {
                 Box(Modifier.safeDrawingPadding().fillMaxSize().padding(24.dp), Alignment.Center) {
@@ -100,7 +104,6 @@ private fun RolePreviewApp(
                         }
                         OutlinedButton(
                             onClick = {
-                                ownerSession.enterOwner()
                                 role = PreviewRole.Owner
                             },
                             modifier = Modifier.fillMaxWidth(),

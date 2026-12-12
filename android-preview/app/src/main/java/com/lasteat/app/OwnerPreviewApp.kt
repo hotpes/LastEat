@@ -14,6 +14,7 @@ internal fun OwnerPreviewApp(
     accessToken: String,
     onAccessError: (OwnerReadException) -> Boolean,
     onClose: () -> Unit,
+    storeId: Long? = null,
 ) {
     val api = remember { OwnerReadApi() }
     MaterialTheme(colorScheme = lightColorScheme(
@@ -26,6 +27,7 @@ internal fun OwnerPreviewApp(
         OwnerScreenFromServer(
             api = api,
             accessToken = accessToken,
+            storeId = storeId,
             onClose = onClose,
             onAccessError = onAccessError,
         )

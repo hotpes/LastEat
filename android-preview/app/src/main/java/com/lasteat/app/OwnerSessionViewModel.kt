@@ -14,7 +14,7 @@ internal sealed interface OwnerAccess {
     data object Checking : OwnerAccess
     data object Denied : OwnerAccess
     data object TryAgain : OwnerAccess
-    class Granted(val accessToken: String) : OwnerAccess
+    class Granted(val accessToken: String, val storeId: Long? = null) : OwnerAccess
 }
 
 internal class OwnerSessionViewModel(
@@ -23,8 +23,57 @@ internal class OwnerSessionViewModel(
     var access by mutableStateOf<OwnerAccess>(OwnerAccess.SignIn())
         private set
 
-    private var tokens: LastEatTokens? = null
+    private var tokens by mutableStateOf<LastEatTokens?>(null)
+    val hasSession: Boolean get() = tokens != null
+    var isRegistering by mutableStateOf(false)
+        private set
+    var registrationError by mutableStateOf<String?>(null)
+        private set
     private var retryOwnerRead = true
+    private var selectedStoreId: Long? = null
+
+    fun register(draft: OwnerRegistrationDraft, onRegistered: () -> Unit) {
+        if (isRegistering) return
+        registrationError = draft.store.validationError() ?: draft.certificate.validationError()
+        if (registrationError != null) return
+        val current = tokens
+        if (current == null) {
+            access = OwnerAccess.SignIn("가게 등록을 위해 로그인해 주세요.")
+            return
+        }
+        isRegistering = true
+        registrationError = null
+        viewModelScope.launch {
+            try {
+                val registered = try {
+                    api.register(current.accessToken, draft)
+                } catch (error: AuthRequestException) {
+                    if (error.statusCode != 401) throw error
+                    val renewed = api.refresh(current.refreshToken)
+                    tokens = renewed
+                    api.register(renewed.accessToken, draft)
+                }
+                tokens = registered.tokens
+                selectedStoreId = registered.storeId
+                access = OwnerAccess.Granted(registered.tokens.accessToken, registered.storeId)
+                onRegistered()
+            } catch (error: AuthRequestException) {
+                registrationError = when (error.errorCode) {
+                    "BUSINESS_NOT_VERIFIED" -> "등록증 정보가 국세청 정보와 일치하지 않아요. 입력 내용을 확인해 주세요."
+                    "BUSINESS_NOT_ACTIVE" -> "휴업 또는 폐업 상태의 사업자는 등록할 수 없어요."
+                    "DUPLICATE_BUSINESS_NUMBER" -> "이미 등록된 사업자등록번호예요. 내 가게 관리에서 확인해 주세요."
+                    "BUSINESS_VERIFICATION_UNAVAILABLE" -> "사업자 확인 서비스에 연결하지 못했어요. 잠시 후 다시 시도해 주세요."
+                    "INVALID_INPUT" -> "가게와 사업자 정보를 다시 확인해 주세요."
+                    else -> "가게를 등록하지 못했어요. 잠시 후 다시 시도해 주세요."
+                }
+                if (error.statusCode == 401) access = signInAgain()
+            } catch (_: IOException) {
+                registrationError = "등록 결과를 확인하지 못했어요. 내 가게 관리에서 먼저 확인해 주세요."
+            } finally {
+                isRegistering = false
+            }
+        }
+    }
 
     fun enterOwner() {
         if (access == OwnerAccess.Checking) return
@@ -47,6 +96,7 @@ internal class OwnerSessionViewModel(
 
     fun signIn(requestKakaoToken: suspend () -> String?) {
         retryOwnerRead = true
+        selectedStoreId = null
         request(onFailure = OwnerAccess.SignIn("로그인하지 못했어요. 다시 시도해 주세요.")) {
             val kakaoToken = requestKakaoToken() ?: return@request OwnerAccess.SignIn()
             val login = api.signIn(kakaoToken)
@@ -84,16 +134,16 @@ internal class OwnerSessionViewModel(
     }
 
     private fun checkRole(session: LastEatTokens, role: String): OwnerAccess {
+        tokens = session
         if (role == "OWNER") {
-            tokens = session
-            return OwnerAccess.Granted(session.accessToken)
+            return OwnerAccess.Granted(session.accessToken, selectedStoreId)
         }
-        tokens = null
         return OwnerAccess.Denied
     }
 
     private fun signInAgain(): OwnerAccess {
         tokens = null
+        selectedStoreId = null
         return OwnerAccess.SignIn("로그인이 만료됐어요. 다시 로그인해 주세요.")
     }
 
