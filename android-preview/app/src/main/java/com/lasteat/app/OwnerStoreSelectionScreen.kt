@@ -25,6 +25,7 @@ internal fun OwnerStoreSelectionScreen(
     onClose: () -> Unit,
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
+    var mapCenter by remember { mutableStateOf<Pair<Double, Double>?>(null) }
     val search = {
         keyboard?.hide()
         selection.search()
@@ -39,6 +40,18 @@ internal fun OwnerStoreSelectionScreen(
                     TextButton(onClick = onClose, enabled = !isSubmitting) { Text("뒤로") }
                     Text("가게 선택", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                     TextButton(onClick = onOwnerHome, enabled = !isSubmitting) { Text("내 가게 관리") }
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    TextButton(
+                        onClick = {
+                            keyboard?.hide()
+                            mapCenter?.let { (lat, lng) -> selection.selectPosition(lat, lng) }
+                        },
+                        enabled = !isSubmitting && mapCenter != null,
+                    ) { Text("수동 추가") }
                 }
                 OutlinedTextField(
                     value = selection.query,
@@ -63,6 +76,7 @@ internal fun OwnerStoreSelectionScreen(
                     onPositionSelect = { lat, lng ->
                         if (!isSubmitting) selection.selectPosition(lat, lng)
                     },
+                    onCenterChanged = { mapCenter = it },
                     modifier = Modifier.fillMaxWidth().weight(1f),
                 )
                 if (selection.isSearching || isSubmitting) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -74,7 +88,7 @@ internal fun OwnerStoreSelectionScreen(
                 if (store == null) {
                     if (!selection.hasSearched) {
                         Text(
-                            "지도에서 가게 위치를 누르거나 이름으로 검색해 주세요.",
+                            "가게 위치를 지도 중앙에 맞춘 뒤 수동 추가를 누르거나, 이름으로 검색해 주세요.",
                             modifier = Modifier.padding(16.dp),
                         )
                     } else if (!selection.isSearching && selection.places.isEmpty() && selection.message == null) {

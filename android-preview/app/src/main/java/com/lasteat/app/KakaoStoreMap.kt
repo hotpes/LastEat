@@ -48,6 +48,7 @@ internal fun KakaoStoreMap(
     onSelect: (KakaoPlace) -> Unit,
     onPoiSearch: (String, Double, Double) -> Unit,
     onPositionSelect: (Double, Double) -> Unit,
+    onCenterChanged: (Pair<Double, Double>?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     if (BuildConfig.KAKAO_NATIVE_APP_KEY.isBlank()) {
@@ -67,6 +68,7 @@ internal fun KakaoStoreMap(
         val select by rememberUpdatedState(onSelect)
         val searchPoi by rememberUpdatedState(onPoiSearch)
         val selectPosition by rememberUpdatedState(onPositionSelect)
+        val centerChanged by rememberUpdatedState(onCenterChanged)
         val marker = remember { createStoreMarker() }
 
         DisposableEffect(view, owner) {
@@ -81,6 +83,7 @@ internal fun KakaoStoreMap(
                 object : MapLifeCycleCallback() {
                     override fun onMapDestroy() = Unit
                     override fun onMapError(exception: Exception) {
+                        centerChanged(null)
                         error = if (exception is MapAuthException) {
                             "카카오 지도 인증에 실패했어요. 앱의 Android 패키지명과 키 해시 등록을 확인해 주세요."
                         } else {
@@ -94,6 +97,12 @@ internal fun KakaoStoreMap(
                     override fun onMapReady(ready: KakaoMap) {
                         view.setFinishManually(true)
                         map = ready
+                        ready.cameraPosition?.position?.let { center ->
+                            centerChanged(center.latitude to center.longitude)
+                        }
+                        ready.setOnCameraMoveEndListener { _, camera, _ ->
+                            centerChanged(camera.position.latitude to camera.position.longitude)
+                        }
                         ready.setOnLabelClickListener { _, _, label ->
                             currentPlaces.firstOrNull { it.id == label.tag }?.let(select)
                             true
@@ -110,6 +119,7 @@ internal fun KakaoStoreMap(
             )
             owner.lifecycle.addObserver(listener)
             onDispose {
+                centerChanged(null)
                 owner.lifecycle.removeObserver(listener)
                 view.pause()
                 view.finish()

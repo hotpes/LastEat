@@ -24,7 +24,7 @@ class OwnerReadException(
     cause: Throwable? = null,
 ) : IOException(message, cause)
 
-internal const val LAST_EAT_API_ROOT = "https://utils-projector-champion-translation.trycloudflare.com/api/v1"
+internal const val LAST_EAT_API_ROOT = "https://respective-coat-warming-frequent.trycloudflare.com/api/v1"
 
 /**
  * Read-only adapter for the owner GET endpoints in LastEat API v0.3.
@@ -32,10 +32,9 @@ internal const val LAST_EAT_API_ROOT = "https://utils-projector-champion-transla
  * The host app must declare android.permission.INTERNET.
  */
 class OwnerReadApi(baseUrl: String = LAST_EAT_API_ROOT) {
-    private val apiRoot: URI = URI(baseUrl.trim().trimEnd('/')).let { base ->
+    private val apiRoot: URI = URI(baseUrl.trim().trimEnd('/')).also { base ->
         require(base.scheme in setOf("http", "https") && base.host != null)
         require(base.rawUserInfo == null && base.rawQuery == null && base.rawFragment == null)
-        if (base.path.endsWith("/api/v1")) base else URI(base.toString() + "/api/v1")
     }
 
     /** Uses the first store from the server when the caller has no selected store. */

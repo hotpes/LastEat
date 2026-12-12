@@ -4,6 +4,7 @@ import com.lasteat.app.ui.owner.LAST_EAT_API_ROOT
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URI
+import java.net.URISyntaxException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONException
@@ -55,7 +56,7 @@ internal class OwnerAuthApi(private val apiRoot: String = LAST_EAT_API_ROOT) {
         accessToken: String? = null,
         parse: (JSONObject) -> T,
     ): T = withContext(Dispatchers.IO) {
-        val connection = URI(apiRoot + path).toURL().openConnection() as HttpURLConnection
+        val connection = endpoint(path).toURL().openConnection() as HttpURLConnection
         try {
             connection.instanceFollowRedirects = false
             connection.connectTimeout = 10_000
@@ -90,6 +91,18 @@ internal class OwnerAuthApi(private val apiRoot: String = LAST_EAT_API_ROOT) {
         } finally {
             connection.disconnect()
         }
+    }
+
+    private fun endpoint(path: String): URI = try {
+        val base = URI(apiRoot.trim().trimEnd('/'))
+        if (base.scheme !in setOf("http", "https") || base.host == null ||
+            base.rawUserInfo != null || base.rawQuery != null || base.rawFragment != null
+        ) {
+            throw IOException("Invalid LastEat API URL")
+        }
+        URI(base.toString() + path)
+    } catch (error: URISyntaxException) {
+        throw IOException("Invalid LastEat API URL", error)
     }
 
     private fun JSONObject.toTokens(): LastEatTokens {
