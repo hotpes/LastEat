@@ -77,6 +77,13 @@ internal fun AppRoot(
     var locating by remember { mutableStateOf(false) }
 
     val access = ownerSession.access
+    // 손님 화면 서버 요청(마감할인 예약·저장·내 정보)에 쓰는 로그인 토큰
+    val sessionAuth = remember(ownerSession) {
+        object : com.lasteat.app.ui.customer.CustomerAuth {
+            override suspend fun token(): String? = ownerSession.accessToken
+            override suspend fun refresh(): String? = ownerSession.refreshAccessToken()
+        }
+    }
     val signedIn = if (kakaoConfigured) ownerSession.hasSession else demoSignedIn
 
     // ── 뒤로가기 스택 ─────────────────────────────
@@ -262,8 +269,10 @@ internal fun AppRoot(
                     onLogin = { push(AppScreen.CustomerKakao) },
                     ownerMenuTitle = if (access is OwnerAccess.Granted) "우리 가게 관리하기" else "우리 식당 등록하기",
                     onOwnerClick = ::openOwner,
+                    auth = if (kakaoConfigured) sessionAuth else null,
                     onResetOnboarding = {
                         prefs.clear()
+                        ownerSession.signOut()
                         demoSignedIn = false
                         setNeighborhood(prefs.neighborhood)
                         resetTo(AppScreen.RoleSelect)

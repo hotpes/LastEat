@@ -23,8 +23,45 @@ internal class OwnerSessionViewModel(
     var access by mutableStateOf<OwnerAccess>(OwnerAccess.SignIn())
         private set
 
-    private var tokens by mutableStateOf<LastEatTokens?>(null)
+    private var tokenState by mutableStateOf<LastEatTokens?>(null)
+    // 토큰이 바뀔 때마다 기기에 저장해서, 앱을 껐다 켜도 로그인이 유지됩니다 (김보성)
+    private var tokens: LastEatTokens?
+        get() = tokenState
+        set(value) {
+            tokenState = value
+            tokenStore?.save(value)
+        }
+    private var tokenStore: TokenStore? = null
     val hasSession: Boolean get() = tokens != null
+
+    /** 앱 시작 때 MainActivity 가 한 번 부름: 저장해 둔 로그인 복원 */
+    fun restore(store: TokenStore) {
+        tokenStore = store
+        if (tokenState == null) tokenState = store.load()
+    }
+
+    /** 손님 화면용 지금 토큰 */
+    val accessToken: String? get() = tokens?.accessToken
+
+    /** 손님 화면 요청이 401 일 때: 새 토큰을 받아 저장. 실패하면 로그아웃 처리 후 null */
+    suspend fun refreshAccessToken(): String? {
+        val current = tokens ?: return null
+        return try {
+            api.refresh(current.refreshToken).also { tokens = it }.accessToken
+        } catch (error: AuthRequestException) {
+            if (error.statusCode == 401) { tokens = null; access = OwnerAccess.SignIn("로그인이 만료됐어요. 다시 로그인해 주세요.") }
+            null
+        } catch (_: IOException) {
+            null
+        }
+    }
+
+    /** 처음 화면 다시 보기 등: 로그인 정보 지우기 */
+    fun signOut() {
+        tokens = null
+        selectedStoreId = null
+        access = OwnerAccess.SignIn()
+    }
     var isRegistering by mutableStateOf(false)
         private set
     var registrationError by mutableStateOf<String?>(null)

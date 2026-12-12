@@ -23,6 +23,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        ownerSession.restore(TokenStore(applicationContext)) // 저장해 둔 로그인 복원
         val kakaoKey = BuildConfig.KAKAO_NATIVE_APP_KEY
         if (kakaoKey.isNotEmpty()) {
             KakaoSdk.init(applicationContext, kakaoKey)

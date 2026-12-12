@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lasteat.app.ui.customer.CustomerColors as C
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 /**
  * 손님 앱. 지도와 목록은 같은 주변 식당 API 결과를 씁니다. (김우중)
@@ -49,8 +50,14 @@ fun CustomerPreviewApp(
     ownerMenuTitle: String = "우리 식당 등록하기",
     onOwnerClick: () -> Unit = {},
     onResetOnboarding: (() -> Unit)? = null,
+    auth: CustomerAuth? = null,
 ) {
     var destination by rememberSaveable { mutableStateOf("explore") }
+    // 서버: 마감할인·예약·저장·내 정보 (김보성). 가게·할인 공지는 아래 NearbyStoreApi (김우중)
+    val customerApi = remember(auth) { CustomerApi(auth).also { ClosingDealRepository.api = it } }
+    var serverNickname by remember { mutableStateOf<String?>(null) }
+    val appScope = rememberCoroutineScope()
+    val appContext = androidx.compose.ui.platform.LocalContext.current
     var askLogin by remember { mutableStateOf(false) }
     // 마감할인·예약 화면
     var dealId by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -77,6 +84,7 @@ fun CustomerPreviewApp(
     var retry by remember { mutableIntStateOf(0) }
     val center = target
     LaunchedEffect(center, retry) {
+        launch { ClosingDealRepository.refreshDeals(center?.lat ?: startLat, center?.lng ?: startLng) }
         isLoading = true
         loadFailed = false
         restaurants = emptyList()
@@ -93,9 +101,30 @@ fun CustomerPreviewApp(
             isLoading = false
         }
     }
-    val toggle: (String) -> Unit = { id ->
-        if (!signedIn) askLogin = true // 비로그인은 저장 대신 로그인 안내
-        else savedIds = if (id in savedIds) savedIds - id else savedIds + id
+    // 로그인했으면 서버의 저장 목록·내 예약·닉네임을 불러옴, 로그아웃하면 비움
+    LaunchedEffect(signedIn, auth) {
+        if (!signedIn || auth == null) {
+            savedIds = emptyList(); serverNickname = null
+            ClosingDealRepository.clearReservations()
+            return@LaunchedEffect
+        }
+        runCatching { customerApi.bookmarkIds() }.onSuccess { savedIds = it }
+        runCatching { customerApi.nickname() }.onSuccess { serverNickname = it }
+        ClosingDealRepository.refreshReservations()
+    }
+    val toggle: (String) -> Unit = toggle@{ id ->
+        if (!signedIn) { askLogin = true; return@toggle } // 비로그인은 저장 대신 로그인 안내
+        val save = id !in savedIds
+        savedIds = if (save) savedIds + id else savedIds - id // 화면 먼저 바꾸고
+        val fromServer = restaurants.firstOrNull { it.id == id }?.fromServer == true
+        if (auth != null && fromServer) appScope.launch {
+            try {
+                customerApi.setBookmark(id, save)                 // 서버에 저장
+            } catch (_: java.io.IOException) {
+                savedIds = if (save) savedIds - id else savedIds + id // 실패하면 되돌림
+                android.widget.Toast.makeText(appContext, "저장하지 못했어요. 잠시 후 다시 시도해 주세요.", android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
     }
     val filtered = restaurants.filter { item ->
         item.matchesBenefit(category) &&
@@ -145,7 +174,7 @@ fun CustomerPreviewApp(
                         else if (destination == "benefits") BenefitsPage(neighborhood, onNeighborhoodClick, restaurants,
                             { detailId = it }, benefitTab, { benefitTab = it }, { dealId = it })
                         else if (destination == "my") MyPage(
-                            neighborhood, onNeighborhoodClick, signedIn, nickname, savedIds.size, onLogin,
+                            neighborhood, onNeighborhoodClick, signedIn, nickname.ifBlank { serverNickname.orEmpty() }, savedIds.size, onLogin,
                             { destination = "saved" }, ownerMenuTitle, onOwnerClick, onResetOnboarding,
                             onReservations = { if (signedIn) showReservations = true else askLogin = true },
                         )

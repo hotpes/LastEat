@@ -1,6 +1,8 @@
 package com.lasteat.app.ui.customer
 
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.setValue
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -13,7 +15,6 @@ import java.util.Locale
  * 결제는 앱에서 하지 않습니다. 예약 화면을 가게에 보여 주면 사장님이 수령 완료 처리를 합니다.
  *
  * 모델 필드는 API 응답과 같은 이름으로 맞췄습니다.
- * 지금은 시연용 저장소입니다. 다음 단계에서 /closing-deals 목록은 NearbyStoreApi(김우중) 결과로, 예약은 /reservations API 로 바꿉니다.
  *  - 마감할인: GET /closing-deals, GET /closing-deals/{dealId}
  *  - 예약:     POST /closing-deals/{dealId}/reservations, GET /members/me/reservations,
  *              GET /reservations/{id}, POST /reservations/{id}/cancel
@@ -42,6 +43,7 @@ internal data class ClosingDeal(
     val salePrice: Int,
     val stock: Int,               // 지금 예약할 수 있는 남은 수량
     val pickupEndAt: Long,        // 수령 마감 (epoch millis)
+    val myReservationId: Long? = null, // 상세 응답: 내가 이 마감할인을 예약 중이면 예약 ID
 ) {
     /** API 와 같은 계산: (정가 - 할인가) / 정가 를 % 정수로 내림 */
     val discountRate: Int get() = ((originalPrice - salePrice) * 100) / originalPrice
@@ -79,6 +81,10 @@ internal enum class ReserveError(val message: String) {
     OUT_OF_STOCK("남은 수량이 부족해요. 수량을 다시 골라 주세요."),
     ALREADY_RESERVED("이미 예약한 마감할인이에요. 수량을 바꾸려면 취소 후 다시 예약해 주세요."),
     INVALID_QUANTITY("1~5개까지 예약할 수 있어요."),
+    CLOSING_DEAL_NOT_FOUND("이미 끝났거나 없는 마감할인이에요."),
+    RESERVATION_BUSY("예약이 몰리고 있어요. 잠시 후 다시 시도해 주세요."),
+    NEED_LOGIN("로그인이 필요해요."),
+    NETWORK("서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요."),
 }
 
 internal sealed interface ReserveResult {
@@ -87,10 +93,19 @@ internal sealed interface ReserveResult {
 }
 
 /**
- * 시연용 저장소 (앱 실행 동안 유지).
- * 서버 연동 시 같은 함수 이름으로 API 를 부르는 클래스로 바꾸면 화면 코드는 그대로 둘 수 있습니다.
+ * 마감할인·예약 저장소.
+ * api 가 있으면 서버(/closing-deals, /reservations)를 쓰고, 서버에 연결하지 못하면 아래 시연 데이터를 씁니다.
+ * 화면은 deals·reservations 목록만 보고 그리므로, 서버 결과로 목록을 바꾸면 화면이 따라 바뀝니다.
  */
 internal object ClosingDealRepository {
+    /** CustomerPreviewApp 이 넣어 줌. null 이면 시연 데이터만 */
+    var api: CustomerApi? = null
+
+    /** 지금 보이는 데이터가 시연 데이터인지 (서버에 연결 못 했을 때 true) */
+    var usingSamples by androidx.compose.runtime.mutableStateOf(true)
+        private set
+    var loading by androidx.compose.runtime.mutableStateOf(false)
+        private set
     const val MaxQuantity = 5
     private const val Minute = 60_000L
 
@@ -120,12 +135,104 @@ internal object ClosingDealRepository {
             pickedUpAt = start - 25 * 60 * Minute),
     )
 
+    // ── 서버 ─────────────────────────────
+    /** 주변 마감할인 목록. 실패하면 시연 데이터 유지 */
+    suspend fun refreshDeals(lat: Double, lng: Double) {
+        val server = api ?: return
+        loading = true
+        try {
+            val list = server.closingDeals(lat, lng)
+            deals.clear(); deals.addAll(list)
+            usingSamples = false
+        } catch (_: java.io.IOException) {
+            // 서버 연결 실패: 시연 데이터 그대로
+        } finally {
+            loading = false
+        }
+    }
+
+    /** 상세를 열 때 최신 재고·내 예약 여부를 다시 받아 목록에 반영 */
+    suspend fun refreshDeal(id: Long) {
+        val server = api ?: return
+        if (usingSamples) return
+        try {
+            val fresh = server.closingDeal(id)
+            val i = deals.indexOfFirst { it.id == id }
+            if (i >= 0) deals[i] = fresh else deals.add(fresh)
+        } catch (error: CustomerApiException) {
+            if (error.code == "CLOSING_DEAL_NOT_FOUND") deals.removeAll { it.id == id }
+        } catch (_: java.io.IOException) {
+        }
+    }
+
+    /** 내 예약 목록 (로그인했을 때) */
+    suspend fun refreshReservations() {
+        val server = api ?: return
+        if (usingSamples) return
+        try {
+            val list = server.myReservations()
+            reservations.clear(); reservations.addAll(list)
+        } catch (_: java.io.IOException) {
+        }
+    }
+
+    /** 예약하기: 서버 모드면 서버로, 아니면 시연 데이터로 */
+    suspend fun reserveAsync(dealId: Long, quantity: Int): ReserveResult {
+        val server = api
+        if (server == null || usingSamples) return reserve(dealId, quantity)
+        if (quantity !in 1..MaxQuantity) return ReserveResult.Failure(ReserveError.INVALID_QUANTITY)
+        return try {
+            val reservation = server.reserve(dealId, quantity)
+            reservations.removeAll { it.id == reservation.id }
+            reservations.add(0, reservation)
+            refreshDeal(dealId) // 줄어든 재고 반영
+            ReserveResult.Success(reservation)
+        } catch (error: CustomerApiException) {
+            if (error.code == "OUT_OF_STOCK") refreshDeal(dealId)
+            ReserveResult.Failure(
+                when (error.code) {
+                    "CLOSING_DEAL_NOT_OPEN" -> ReserveError.CLOSING_DEAL_NOT_OPEN
+                    "CLOSING_DEAL_NOT_FOUND" -> ReserveError.CLOSING_DEAL_NOT_FOUND
+                    "OUT_OF_STOCK" -> ReserveError.OUT_OF_STOCK
+                    "ALREADY_RESERVED" -> ReserveError.ALREADY_RESERVED
+                    "RESERVATION_BUSY" -> ReserveError.RESERVATION_BUSY
+                    "UNAUTHORIZED", "INVALID_TOKEN", "EXPIRED_TOKEN" -> ReserveError.NEED_LOGIN
+                    "INVALID_INPUT" -> ReserveError.INVALID_QUANTITY
+                    else -> ReserveError.NETWORK
+                },
+            )
+        } catch (_: java.io.IOException) {
+            ReserveResult.Failure(ReserveError.NETWORK)
+        }
+    }
+
+    /** 예약 취소: 성공하면 true */
+    suspend fun cancelAsync(reservationId: Long): Boolean {
+        val server = api
+        if (server == null || usingSamples) return cancel(reservationId)
+        return try {
+            val updated = server.cancelReservation(reservationId)
+            replaceReservation(updated)
+            refreshDeal(updated.dealId) // 돌아온 재고 반영
+            true
+        } catch (_: java.io.IOException) {
+            false
+        }
+    }
+
+    /** 로그아웃·처음 화면 다시 보기 때 내 예약 비우기 */
+    fun clearReservations() {
+        if (!usingSamples) reservations.clear()
+    }
+
+    // ── 공통 ─────────────────────────────
     fun deal(id: Long): ClosingDeal? = deals.firstOrNull { it.id == id }
     fun reservation(id: Long): Reservation? = reservations.firstOrNull { it.id == id }
 
     /** 이 마감할인에 RESERVED 상태 예약이 있으면 그 예약 (API: myReservationId) */
     fun myReservationFor(dealId: Long): Reservation? =
         reservations.firstOrNull { it.dealId == dealId && it.status == ReservationStatus.RESERVED }
+            ?: deal(dealId)?.myReservationId?.let { id -> reservations.firstOrNull { it.id == id } }
 
     /** POST /closing-deals/{dealId}/reservations */
     fun reserve(dealId: Long, quantity: Int): ReserveResult {

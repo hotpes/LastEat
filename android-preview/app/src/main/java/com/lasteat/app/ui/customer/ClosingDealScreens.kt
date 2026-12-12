@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lasteat.app.onboarding.LastEatIcons
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.lasteat.app.ui.customer.CustomerColors as C
 
 /** 남은 시간 표시가 흐르도록 30초마다 현재 시각을 갱신 */
@@ -69,6 +70,7 @@ internal fun ClosingDealList(neighborhood: String, open: (Long) -> Unit) {
             Column(Modifier.weight(1f)) {
                 Label("지금, 남은 메뉴 할인", 18, bold = true)
                 Label("$neighborhood · 예약하고 수령할 때 가게에서 결제해요", 11, C.Muted)
+                if (ClosingDealRepository.usingSamples) Label("서버에 연결하지 못해 예시 데이터를 보여주고 있어요", 11, C.Muted)
             }
         }
         Row(Modifier.padding(horizontal = 20.dp, vertical = 12.dp).horizontalScroll(rememberScrollState()),
@@ -128,6 +130,9 @@ internal fun ClosingDealDetail(
     onBack: () -> Unit,
 ) {
     val now = rememberNow()
+    val scope = rememberCoroutineScope()
+    var submitting by remember { mutableStateOf(false) }
+    LaunchedEffect(dealId) { ClosingDealRepository.refreshDeal(dealId) } // 최신 재고·내 예약 여부
     val deal = ClosingDealRepository.deal(dealId)
     if (deal == null) {
         Column(Modifier.fillMaxSize()) {
@@ -196,11 +201,21 @@ internal fun ClosingDealDetail(
                         Label("수량", 14, bold = true, modifier = Modifier.weight(1f))
                         Stepper(quantity, 1, maxQty) { pickedQuantity = it; error = null }
                     }
-                    BottomButton("${quantity}개 예약하기 · ${(deal.salePrice * quantity).wonText()}", true) {
+                    BottomButton(
+                        if (submitting) "예약하는 중…" else "${quantity}개 예약하기 · ${(deal.salePrice * quantity).wonText()}",
+                        !submitting,
+                    ) {
                         if (!signedIn) { onNeedLogin(); return@BottomButton }
-                        when (val result = ClosingDealRepository.reserve(deal.id, quantity)) {
-                            is ReserveResult.Success -> onReserved(result.reservation.id)
-                            is ReserveResult.Failure -> error = result.error.message
+                        submitting = true
+                        scope.launch {
+                            when (val result = ClosingDealRepository.reserveAsync(deal.id, quantity)) {
+                                is ReserveResult.Success -> onReserved(result.reservation.id)
+                                is ReserveResult.Failure -> {
+                                    if (result.error == ReserveError.NEED_LOGIN) onNeedLogin()
+                                    error = result.error.message
+                                }
+                            }
+                            submitting = false
                         }
                     }
                 }
@@ -252,6 +267,8 @@ internal fun ReservationDetail(reservationId: Long, justReserved: Boolean, onBac
     val now = rememberNow()
     val reservation = ClosingDealRepository.reservation(reservationId)
     var askCancel by remember { mutableStateOf(false) }
+    var cancelError by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize()) {
         TopBar(if (justReserved) "예약 완료" else "예약 상세", onBack)
         if (reservation == null) {
@@ -311,6 +328,7 @@ internal fun ReservationDetail(reservationId: Long, justReserved: Boolean, onBac
                 if (reservation.storePhone.isNotBlank()) Label(reservation.storePhone, 13, C.Body)
             }
         }
+        if (cancelError != null) Label(cancelError!!, 12, Color(0xFFC0392B), modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
         if (reservation.cancelable(now)) {
             HorizontalDivider(color = C.Line)
             Box(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
@@ -325,7 +343,15 @@ internal fun ReservationDetail(reservationId: Long, justReserved: Boolean, onBac
         onDismissRequest = { askCancel = false },
         title = { Label("예약을 취소할까요?", 18, bold = true) },
         text = { Label("취소하면 수량이 다른 손님에게 돌아가요.", 14, C.Body) },
-        confirmButton = { TextButton(onClick = { askCancel = false; ClosingDealRepository.cancel(reservationId) }) { Text("예약 취소") } },
+        confirmButton = {
+            TextButton(onClick = {
+                askCancel = false
+                scope.launch {
+                    cancelError = if (ClosingDealRepository.cancelAsync(reservationId)) null
+                    else "취소하지 못했어요. 수령 마감이 지났거나 이미 처리된 예약일 수 있어요."
+                }
+            }) { Text("예약 취소") }
+        },
         dismissButton = { TextButton(onClick = { askCancel = false }) { Text("유지하기") } },
     )
 }
@@ -337,6 +363,7 @@ internal fun ReservationDetail(reservationId: Long, justReserved: Boolean, onBac
 internal fun MyReservations(open: (Long) -> Unit, onBack: () -> Unit, onBrowseDeals: () -> Unit) {
     val now = rememberNow()
     var tab by rememberSaveable { mutableStateOf("이용 예정") }
+    LaunchedEffect(Unit) { ClosingDealRepository.refreshReservations() }
     val all = ClosingDealRepository.reservations
     // 앱 탭 구분은 API 명세와 같게: 이용 예정 = RESERVED, 지난 예약 = PICKED_UP·CANCELED·NO_SHOW
     val items = if (tab == "이용 예정") all.filter { it.status == ReservationStatus.RESERVED } else all.filter { it.status != ReservationStatus.RESERVED }
