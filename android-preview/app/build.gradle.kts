@@ -71,6 +71,7 @@ android {
 }
 dependencies {
     testImplementation("junit:junit:4.13.2")
+    implementation("com.google.code.gson:gson:2.11.0") // 저장 목록 기기 저장 (SavedLists.kt)
     implementation("com.kakao.maps.open:android:2.15.2")
     implementation("com.google.mlkit:text-recognition-korean:16.0.1")
     implementation("com.kakao.sdk:v2-user:2.26.0")

@@ -27,7 +27,8 @@ class MainActivity : ComponentActivity() {
         val kakaoKey = BuildConfig.KAKAO_NATIVE_APP_KEY
         if (kakaoKey.isNotEmpty()) {
             KakaoSdk.init(applicationContext, kakaoKey)
-            KakaoMapSdk.init(applicationContext, kakaoKey)
+            // 네이티브 지도는 ARM 기기에서만. x86 에뮬레이터는 웹 지도를 써서 여기서 초기화하지 않음
+            if (NativeKakaoMap.supported) runCatching { KakaoMapSdk.init(applicationContext, kakaoKey) }
         }
         setContent {
             // 온보딩(스플래시 → 역할 선택 → 주민 / 제휴 소개 → 사장님 OwnerEntryFlow) 후 각 앱으로. AppRoot.kt 참고
