@@ -1,7 +1,11 @@
 package com.lasteat.app.onboarding
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -88,6 +92,9 @@ object TermsDocuments {
 fun TermsDocumentScreen(label: String, onBack: () -> Unit) {
     BackHandler(onBack = onBack)
     val doc = TermsDocuments.find(label)
+    // 동의 화면 위에 겹쳐 뜨므로 아래 화면이 눌리지 않게 터치를 막음
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+        .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }) {
     OnboardingFrame(barLabel = "약관 보기", title = doc.title, subtitle = doc.effective, onBack = onBack) {
         doc.sections.forEach { (heading, body) ->
             Spacer(Modifier.height(18.dp))
@@ -103,4 +110,5 @@ fun TermsDocumentScreen(label: String, onBack: () -> Unit) {
         )
         Spacer(Modifier.height(24.dp))
     }
+}
 }

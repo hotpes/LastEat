@@ -39,7 +39,7 @@ private fun rememberNow(): Long {
 }
 
 @Composable
-private fun TopBar(title: String, onBack: () -> Unit) {
+internal fun TopBar(title: String, onBack: () -> Unit) {
     Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         AssetButton(ResultsAssets.ArrowLeft, "뒤로", 22.dp, onBack)
         Label(title, 17, bold = true)

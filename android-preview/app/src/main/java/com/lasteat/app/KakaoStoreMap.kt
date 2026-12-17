@@ -58,7 +58,7 @@ internal fun KakaoStoreMap(
 ) {
     // x86 에뮬레이터처럼 카카오 네이티브 지도를 못 쓰는 기기는 웹 지도로 (손님 지도와 같은 기준)
     if (!NativeKakaoMap.supported && BuildConfig.KAKAO_MAP_JS_KEY.isNotBlank()) {
-        KakaoStoreWebMap(places, selected, onSelect, onPositionSelect, modifier)
+        KakaoStoreWebMap(places, selected, isSubmitting, onSelect, onPositionSelect, modifier)
         return
     }
     if (BuildConfig.KAKAO_NATIVE_APP_KEY.isBlank() || !NativeKakaoMap.supported) {

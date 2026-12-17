@@ -52,7 +52,14 @@ fun CustomerPreviewApp(
     onResetOnboarding: (() -> Unit)? = null,
     auth: CustomerAuth? = null,
     onOpenTerm: (String) -> Unit = {},
+    marketing: Boolean = false,
+    onMarketing: (Boolean) -> Unit = {},
+    onSignOut: (() -> Unit)? = null,
+    onWithdrawn: (() -> Unit)? = null,
 ) {
+    // My 탭 하위 화면: notice · faq · settings
+    var myScreen by rememberSaveable { mutableStateOf<String?>(null) }
+    var withdrawing by remember { mutableStateOf(false) }
     var destination by rememberSaveable { mutableStateOf("explore") }
     // 서버: 마감할인·예약·저장·내 정보 (김보성). 가게·할인 공지는 아래 NearbyStoreApi (김우중)
     val customerApi = remember(auth) { CustomerApi(auth).also { ClosingDealRepository.api = it } }
@@ -151,8 +158,9 @@ fun CustomerPreviewApp(
                 "${item.name} ${item.description} ${item.category} ${item.benefit} ${item.offers.joinToString(" ") { it.title }}".contains(term,ignoreCase = true)
             })
     }.map { it.forFilter(category) }
-    BackHandler(reservationId != null || dealId != null || showReservations || detailId != null || results) {
+    BackHandler(myScreen != null || reservationId != null || dealId != null || showReservations || detailId != null || results) {
         when {
+            myScreen != null -> myScreen = null
             reservationId != null -> { reservationId = null; justReserved = false }
             dealId != null -> dealId = null
             showReservations -> showReservations = false
@@ -165,7 +173,32 @@ fun CustomerPreviewApp(
         Column(Modifier.fillMaxSize().background(Color.White).windowInsetsPadding(WindowInsets.systemBars)
             .imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             Column(Modifier.fillMaxSize().widthIn(max = 600.dp)) {
-                if (reservationId != null) {
+                if (myScreen == "notice") NoticeScreen { myScreen = null }
+                else if (myScreen == "faq") FaqScreen { myScreen = null }
+                else if (myScreen == "settings") SettingsScreen(
+                    marketing = marketing,
+                    onMarketing = onMarketing,
+                    onLogout = if (signedIn && onSignOut != null) ({ myScreen = null; onSignOut() }) else null,
+                    onWithdraw = if (signedIn && auth != null && onWithdrawn != null) ({
+                        withdrawing = true
+                        appScope.launch {
+                            try {
+                                customerApi.withdraw()
+                                updateLibrary(SavedLibrary()) // 이 기기 저장 목록도 비움
+                                ClosingDealRepository.clearReservations()
+                                myScreen = null
+                                onWithdrawn()
+                            } catch (_: java.io.IOException) {
+                                android.widget.Toast.makeText(appContext, "탈퇴하지 못했어요. 잠시 후 다시 시도해 주세요.", android.widget.Toast.LENGTH_SHORT).show()
+                            } finally {
+                                withdrawing = false
+                            }
+                        }
+                    }) else null,
+                    withdrawing = withdrawing,
+                    onBack = { myScreen = null },
+                )
+                else if (reservationId != null) {
                     ReservationDetail(reservationId!!, justReserved) { reservationId = null; justReserved = false }
                 } else if (dealId != null) {
                     ClosingDealDetail(
@@ -199,6 +232,9 @@ fun CustomerPreviewApp(
                             { destination = "saved" }, ownerMenuTitle, onOwnerClick, onResetOnboarding,
                             onReservations = { if (signedIn) showReservations = true else askLogin = true },
                             onTerms = onOpenTerm,
+                            onNotice = { myScreen = "notice" },
+                            onFaq = { myScreen = "faq" },
+                            onSettings = { myScreen = "settings" },
                         )
                         else BoxWithConstraints(Modifier.fillMaxSize()) {
                             val heightPx = with(LocalDensity.current) { maxHeight.toPx() }.coerceAtLeast(1f)

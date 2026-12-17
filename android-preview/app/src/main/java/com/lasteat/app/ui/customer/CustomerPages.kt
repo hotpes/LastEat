@@ -182,9 +182,10 @@ internal fun MyPage(
     onReset: (() -> Unit)?,
     onReservations: () -> Unit = {},
     onTerms: (String) -> Unit = {},
+    onNotice: () -> Unit = {},
+    onFaq: () -> Unit = {},
+    onSettings: () -> Unit = {},
 ) {
-    val context = LocalContext.current
-    val soon: (String) -> Unit = { Toast.makeText(context, "$it 화면은 준비 중이에요", Toast.LENGTH_SHORT).show() }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         BrandHeader(location = neighborhood, onLocation = onNeighborhood)
         Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
@@ -229,9 +230,9 @@ internal fun MyPage(
         Spacer(Modifier.height(12.dp))
         SectionBreak()
         Label("서비스 안내", 12, C.Muted, modifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 4.dp))
-        MenuRow(LastEatIcons.Megaphone, "공지사항", null) { soon("공지사항") }
-        MenuRow(LastEatIcons.Help, "자주 묻는 질문 · 문의하기", null) { soon("자주 묻는 질문") }
-        MenuRow(LastEatIcons.Settings, "앱 설정", null) { soon("앱 설정") }
+        MenuRow(LastEatIcons.Megaphone, "공지사항", null, onNotice)
+        MenuRow(LastEatIcons.Help, "자주 묻는 질문 · 문의하기", null, onFaq)
+        MenuRow(LastEatIcons.Settings, "앱 설정", null, onSettings)
         // 시연·테스트용: 처음 화면(역할 선택)을 다시 봅니다. 출시 전 삭제하세요.
         if (onReset != null) MenuRow(LastEatIcons.Refresh, "처음 화면 다시 보기", null, onReset)
         Column(Modifier.padding(20.dp)) {

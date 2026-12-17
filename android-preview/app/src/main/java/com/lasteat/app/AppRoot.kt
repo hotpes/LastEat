@@ -1,8 +1,12 @@
 package com.lasteat.app
 
 import android.widget.Toast
+import com.kakao.sdk.user.UserApiClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -155,13 +159,12 @@ internal fun AppRoot(
     }
 
     // 약관 전문: 동의 화면의 '>' 와 My 탭 하단 링크에서 열림
+    var marketingAgreed by remember { mutableStateOf(prefs.marketingAgreed) }
     var openedTerm by rememberSaveable { mutableStateOf<String?>(null) }
     val openTerm: (String) -> Unit = { openedTerm = it }
-    openedTerm?.let { label ->
-        OnbTheme { TermsDocumentScreen(label) { openedTerm = null } }
-        return
-    }
 
+    // 약관 전문은 지금 화면 위에 겹쳐 띄움 (아래 동의 화면의 체크 상태가 유지되도록)
+    Box(Modifier.fillMaxSize()) {
     when (top) {
         AppScreen.Splash -> OnbTheme {
             SplashScreen {
@@ -196,7 +199,7 @@ internal fun AppRoot(
             TermsScreen(
                 kind = TermsKind.Customer,
                 onAgree = { marketing ->
-                    prefs.customerTermsAgreed = true; prefs.marketingAgreed = marketing
+                    prefs.customerTermsAgreed = true; prefs.marketingAgreed = marketing; marketingAgreed = marketing
                     if (AppScreen.CustomerHome in stack) resetTo(AppScreen.CustomerHome) else push(AppScreen.LocationGuide)
                 },
                 onBack = ::pop,
@@ -278,6 +281,23 @@ internal fun AppRoot(
                     onOwnerClick = ::openOwner,
                     auth = if (kakaoConfigured) sessionAuth else null,
                     onOpenTerm = openTerm,
+                    marketing = marketingAgreed,
+                    onMarketing = { marketingAgreed = it; prefs.marketingAgreed = it },
+                    onSignOut = {
+                        ownerSession.signOut()
+                        demoSignedIn = false
+                        if (kakaoConfigured) UserApiClient.instance.logout { }
+                        Toast.makeText(context, "로그아웃했어요.", Toast.LENGTH_SHORT).show()
+                    },
+                    onWithdrawn = {
+                        ownerSession.signOut()
+                        demoSignedIn = false
+                        if (kakaoConfigured) UserApiClient.instance.unlink { } // 카카오 앱 연결도 끊음
+                        prefs.clear()
+                        setNeighborhood(prefs.neighborhood)
+                        Toast.makeText(context, "탈퇴했어요. 그동안 이용해 주셔서 감사해요.", Toast.LENGTH_LONG).show()
+                        resetTo(AppScreen.RoleSelect)
+                    },
                     // 시연·테스트용 '처음 화면 다시 보기'는 디버그 빌드에서만 보임
                     onResetOnboarding = if (!BuildConfig.DEBUG) null else ({
                         prefs.clear()
@@ -289,5 +309,9 @@ internal fun AppRoot(
                 )
             }
         }
+    }
+    openedTerm?.let { label ->
+        OnbTheme { TermsDocumentScreen(label) { openedTerm = null } }
+    }
     }
 }

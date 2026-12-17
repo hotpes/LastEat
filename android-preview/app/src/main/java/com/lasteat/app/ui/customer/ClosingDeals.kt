@@ -4,7 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.setValue
 import java.time.Instant
-import java.time.ZoneId
+import com.lasteat.app.SeoulZone
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -279,8 +279,8 @@ internal fun Int.wonText(): String = String.format(Locale.KOREA, "%,d원", this)
 private val timeFormat = DateTimeFormatter.ofPattern("HH:mm", Locale.KOREA)
 private val dateTimeFormat = DateTimeFormatter.ofPattern("M월 d일 HH:mm", Locale.KOREA)
 
-internal fun Long.clockText(): String = timeFormat.format(Instant.ofEpochMilli(this).atZone(ZoneId.systemDefault()))
-internal fun Long.dateTimeText(): String = dateTimeFormat.format(Instant.ofEpochMilli(this).atZone(ZoneId.systemDefault()))
+internal fun Long.clockText(): String = timeFormat.format(Instant.ofEpochMilli(this).atZone(SeoulZone))
+internal fun Long.dateTimeText(): String = dateTimeFormat.format(Instant.ofEpochMilli(this).atZone(SeoulZone))
 
 /** "1시간 12분 남음" / "곧 마감" / "마감" */
 internal fun remainingText(until: Long, now: Long = System.currentTimeMillis()): String {
