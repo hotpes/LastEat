@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.lasteat.app.BuildConfig
+import com.lasteat.app.ui.customer.CustomerColors as C
 
 // ─────────────────────────────────────────────────────────────
 // My 탭 > 공지사항 · 자주 묻는 질문 · 앱 설정
