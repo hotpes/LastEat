@@ -77,7 +77,17 @@ fun CustomerPreviewApp(
         )
     }
     var selectedId by rememberSaveable { mutableStateOf("") }
-    var savedIds by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    // 저장 목록 (김우중): 기기에 목록별로 저장. 로그인하면 서버 북마크와도 맞춤 (김보성)
+    val storage = remember(appContext) { SavedLibraryStorage(appContext.applicationContext) }
+    var library by remember(storage) { mutableStateOf(storage.read()) }
+    fun updateLibrary(next: SavedLibrary) {
+        storage.write(next)
+        library = next
+    }
+    val savedIds = library.entries.map { it.restaurant.id }
+    var creatingList by rememberSaveable { mutableStateOf(false) }
+    var editingId by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedList by rememberSaveable { mutableStateOf<String?>(null) }
     val nearbyApi = remember { NearbyStoreApi() }
     var restaurants by remember { mutableStateOf(emptyList<PreviewRestaurant>()) }
     var isLoading by remember { mutableStateOf(true) }
@@ -103,30 +113,38 @@ fun CustomerPreviewApp(
         }
     }
     // 로그인했으면 서버의 저장 목록·내 예약·닉네임을 불러옴, 로그아웃하면 비움
+    var serverBookmarks by remember { mutableStateOf(emptyList<String>()) }
     LaunchedEffect(signedIn, auth) {
         if (!signedIn || auth == null) {
-            savedIds = emptyList(); serverNickname = null
+            serverBookmarks = emptyList(); serverNickname = null
             ClosingDealRepository.clearReservations()
             return@LaunchedEffect
         }
-        runCatching { customerApi.bookmarkIds() }.onSuccess { savedIds = it }
+        runCatching { customerApi.bookmarkIds() }.onSuccess { serverBookmarks = it }
         runCatching { customerApi.nickname() }.onSuccess { serverNickname = it }
         ClosingDealRepository.refreshReservations()
     }
-    val toggle: (String) -> Unit = toggle@{ id ->
-        if (!signedIn) { askLogin = true; return@toggle } // 비로그인은 저장 대신 로그인 안내
-        val save = id !in savedIds
-        savedIds = if (save) savedIds + id else savedIds - id // 화면 먼저 바꾸고
-        val fromServer = restaurants.firstOrNull { it.id == id }?.fromServer == true
-        if (auth != null && fromServer) appScope.launch {
+    // 서버에 저장돼 있는데 이 기기 목록에 없는 주변 식당은 기본 목록에 넣음 (다른 기기에서 저장한 것)
+    LaunchedEffect(serverBookmarks, restaurants) {
+        val missing = restaurants.filter { it.id in serverBookmarks && it.id !in library.entries.map { e -> e.restaurant.id } }
+        if (missing.isNotEmpty()) updateLibrary(missing.fold(library) { acc, item -> acc.save(item, acc.names.first()) })
+    }
+    /** 서버 식당이면 북마크도 같이 저장·해제 (실패해도 기기 목록은 유지하고 안내만) */
+    fun syncBookmark(item: PreviewRestaurant, save: Boolean) {
+        if (auth == null || !signedIn || !item.fromServer) return
+        appScope.launch {
             try {
-                customerApi.setBookmark(id, save)                 // 서버에 저장
+                customerApi.setBookmark(item.id, save)
             } catch (_: java.io.IOException) {
-                savedIds = if (save) savedIds - id else savedIds + id // 실패하면 되돌림
-                android.widget.Toast.makeText(appContext, "저장하지 못했어요. 잠시 후 다시 시도해 주세요.", android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast.makeText(appContext, "서버에 저장하지 못했어요. 이 기기에는 저장돼 있어요.", android.widget.Toast.LENGTH_SHORT).show()
             }
         }
     }
+    // 저장 버튼: 비로그인은 로그인 안내, 로그인은 저장할 목록 고르기 패널
+    val toggle: (String) -> Unit = { id -> if (signedIn) editingId = id else askLogin = true }
+    val nearbyById = restaurants.associateBy { it.id }
+    val savedItems = library.entries.map { nearbyById[it.restaurant.id] ?: it.restaurant }
+    fun restaurant(id: String?) = nearbyById[id] ?: savedItems.firstOrNull { it.id == id }
     val filtered = restaurants.filter { item ->
         item.matchesBenefit(category) &&
             (query.isBlank() || query.trim().split(Regex("\\s+")).all { term ->
@@ -143,6 +161,7 @@ fun CustomerPreviewApp(
         }
     }
     CustomerTheme {
+        Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().background(Color.White).windowInsetsPadding(WindowInsets.systemBars)
             .imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
             Column(Modifier.fillMaxSize().widthIn(max = 600.dp)) {
@@ -164,12 +183,13 @@ fun CustomerPreviewApp(
                         onBrowseDeals = { showReservations = false; destination = "benefits"; benefitTab = "마감할인" },
                     )
                 } else if (detailId != null) {
-                    val item = restaurants.firstOrNull { it.id == detailId }
+                    val item = restaurant(detailId)
                     if (item == null) LaunchedEffect(detailId) { detailId = null } else RestaurantDetail(item, item.id in savedIds, { toggle(item.id) }, { detailId = null })
                 } else {
                     Box(Modifier.weight(1f)) {
                         if (destination == "saved") {
-                            if (signedIn) SavedPage(restaurants, savedIds, toggle, { detailId = it }, neighborhood, onNeighborhoodClick)
+                            if (signedIn) SavedPage(savedItems, library, selectedList, { selectedList = it }, { creatingList = true },
+                                toggle, { detailId = it }, neighborhood, onNeighborhoodClick)
                             else GuestSavedPage(neighborhood, onNeighborhoodClick, onLogin)
                         }
                         else if (destination == "benefits") BenefitsPage(neighborhood, onNeighborhoodClick, restaurants,
@@ -252,8 +272,6 @@ fun CustomerPreviewApp(
                                 }
                             }
                         }
-                        CustomerNavigation(destination == "saved",
-                            { destination = "explore" }, { destination = "saved" })
                     }
                     CustomerNavigation(listOf("explore", "benefits", "saved", "my").indexOf(destination).coerceAtLeast(0)) { index ->
                         destination = listOf("explore", "benefits", "saved", "my")[index]
@@ -261,6 +279,9 @@ fun CustomerPreviewApp(
                     }
                 }
             }
+        }
+        // 저장할 목록 고르기 패널 (화면 위에 겹쳐 뜸)
+        run {
             val editing = restaurant(editingId)
             if (editing != null || creatingList) {
                 val current = library.entries.find { it.restaurant.id == editing?.id }?.listName
@@ -270,15 +291,20 @@ fun CustomerPreviewApp(
                         if (editing == null) {
                             updateLibrary(library.copy(names = library.names + name))
                             selectedList = name
-                        } else updateLibrary(library.save(editing, name))
+                        } else {
+                            if (current == null) syncBookmark(editing, true)
+                            updateLibrary(library.save(editing, name))
+                        }
                         editingId = null
                         creatingList = false
                     },
                     remove = {
+                        editing?.let { syncBookmark(it, false) }
                         updateLibrary(library.copy(entries = library.entries.filterNot { it.restaurant.id == editing?.id }))
                         editingId = null
                     })
             }
+        }
         }
         if (askLogin) AlertDialog(onDismissRequest = { askLogin = false },
             title = { Label("로그인이 필요해요", 20, bold = true) },
@@ -366,14 +392,15 @@ private fun ResultsPage(items: List<PreviewRestaurant>, selected: String, saved:
 }
 
 @Composable
-private fun SavedPage(restaurants: List<PreviewRestaurant>, saved: List<String>, toggle: (String) -> Unit, open: (String) -> Unit,
+private fun SavedPage(savedItems: List<PreviewRestaurant>, library: SavedLibrary, selected: String?,
+    select: (String?) -> Unit, create: () -> Unit, toggle: (String) -> Unit, open: (String) -> Unit,
     neighborhood: String = "숭실대", onNeighborhood: () -> Unit = {}) {
     var filter by rememberSaveable { mutableStateOf("전체") }
     var reverse by rememberSaveable { mutableStateOf(false) }
-    var showCollectionDialog by remember { mutableStateOf(false) }
-    val allSaved = restaurants.filter { it.id in saved }
-    val items = allSaved.filter { it.matchesBenefit(filter) &&
-        (collection == null || it.collection == collection) }.map { it.forFilter(filter) }.let { if(reverse) it.reversed() else it }
+    val membership = library.entries.associate { it.restaurant.id to it.listName }
+    val allSaved = savedItems.filter { selected == null || membership[it.id] == selected }
+    val filtered = allSaved.filter { it.matchesBenefit(filter) }.map { it.forFilter(filter) }
+    val items = if (reverse) filtered.reversed() else filtered
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         BrandHeader(true, neighborhood, onNeighborhood)
         Column(Modifier.fillMaxWidth().height(80.dp).padding(horizontal = 20.dp,vertical = 12.dp)) {
