@@ -72,6 +72,11 @@ internal class CustomerApi(
     suspend fun nickname(): String? =
         (call("GET", "/members/me") as? JSONObject)?.optString("nickname")?.takeIf { it.isNotBlank() }
 
+    /** 회원 탈퇴 DELETE /members/me */
+    suspend fun withdraw() {
+        call("DELETE", "/members/me")
+    }
+
     // ─────────────────────────────────────────────────────────────
     /**
      * needsLogin: 토큰이 없으면 실패 / optionalLogin: 토큰이 있으면 붙여 보냄 (상세의 myReservationId)

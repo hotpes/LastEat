@@ -6,6 +6,15 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -13,7 +22,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color as ComposeColor
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import org.json.JSONArray
 import org.json.JSONObject
@@ -33,6 +45,7 @@ internal object NativeKakaoMap {
 internal fun KakaoStoreWebMap(
     places: List<KakaoPlace>,
     selected: KakaoPlace?,
+    isSubmitting: Boolean,
     onSelect: (KakaoPlace) -> Unit,
     onPositionSelect: (Double, Double) -> Unit,
     modifier: Modifier = Modifier,
@@ -43,7 +56,8 @@ internal fun KakaoStoreWebMap(
     var view by remember { mutableStateOf<WebView?>(null) }
     var ready by remember { mutableStateOf(false) }
 
-    AndroidView(modifier = modifier, factory = { context ->
+    Box(modifier) {
+    AndroidView(modifier = Modifier.fillMaxSize(), factory = { context ->
         WebView(context).apply {
             settings.javaScriptEnabled = true
             settings.allowFileAccess = false
@@ -77,6 +91,27 @@ internal fun KakaoStoreWebMap(
             view = this
         }
     }, onRelease = { it.stopLoading(); it.destroy() })
+    // 네이티브 지도와 같은 '수동 추가': 지도 가운데 위치로 가게 찾기 (선권님 기능을 웹 지도에도)
+    if (selected == null && ready) {
+        Box(
+            Modifier.align(Alignment.Center).size(16.dp)
+                .border(2.dp, ComposeColor.White, CircleShape).padding(2.dp)
+                .border(3.dp, MaterialTheme.colorScheme.primary, CircleShape),
+        )
+        Button(
+            onClick = {
+                view?.evaluateJavascript("(function(){var c=map.getCenter();return c.getLat()+','+c.getLng();})()") { result ->
+                    val parts = result.trim('"').split(',')
+                    val lat = parts.getOrNull(0)?.toDoubleOrNull()
+                    val lng = parts.getOrNull(1)?.toDoubleOrNull()
+                    if (lat != null && lng != null) selectPosition(lat, lng)
+                }
+            },
+            enabled = !isSubmitting,
+            modifier = Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 16.dp),
+        ) { Text("수동 추가") }
+    }
+    }
 
     LaunchedEffect(ready, places, selected) {
         if (!ready) return@LaunchedEffect
